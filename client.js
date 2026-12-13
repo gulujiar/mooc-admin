@@ -1489,7 +1489,7 @@ window.__ModuleLoader__.load({
         const config = (dbInfo && dbInfo.config) || {};
         setDbDlg({
           host: config.host || '',
-          port: String(config.port || 5432),
+          port: String(config.port || 5433),
           database: config.database || 'mooc',
           user: config.user || '',
           password: config.password || '',
@@ -2160,7 +2160,7 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'dsh-mooc-dialogField' },
               field(t('dbHost'), 'host', { placeholder: '192.168.3.10', autoFocus: true }),
-              field(t('dbPort'), 'port', { placeholder: '5432' }),
+              field(t('dbPort'), 'port', { placeholder: '5433' }),
               field(t('dbName'), 'database', { placeholder: 'mooc' }),
               field(t('dbUser'), 'user', { placeholder: 'mooc' }),
               field(t('dbPassword'), 'password', { type: 'password', placeholder: '••••••' }),
@@ -3414,3 +3414,4 @@ window.__ModuleLoader__.load({
     };
   },
 });
+

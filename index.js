@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
 import { readStateFromDb, writeStateToDb, testConnection, applyPatches } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-7-patch';
+const HOST_TAG = 'mooc-admin-8-port';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -720,7 +720,7 @@ async function handleDb(request, response) {
       const current = await readDbConfig();
       const config = {
         host: String(incoming.host || '').trim(),
-        port: Number(incoming.port) || 5432,
+        port: Number(incoming.port) || 5433,
         database: String(incoming.database || 'mooc').trim(),
         user: String(incoming.user || '').trim(),
         password:
@@ -1303,4 +1303,6 @@ export function apply(ctx) {
     );
   });
 }
+
+
 
