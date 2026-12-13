@@ -1,0 +1,28 @@
+# 慕课管理数据库 · 群晖 Container Manager（Docker）部署
+#
+# 1. 把 db/schema.postgres.sql 放到 NAS 上，例如：
+#      /volume1/docker/mooc-db/init/01-schema.sql
+# 2. Container Manager → 项目 → 新增 → 粘贴本文件（路径按你的实际情况改）
+# 3. 改掉 POSTGRES_PASSWORD
+
+services:
+  mooc-db:
+    image: postgres:16
+    container_name: mooc-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mooc
+      POSTGRES_USER: mooc
+      POSTGRES_PASSWORD: "改成你的强密码"
+      TZ: Asia/Shanghai
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - /volume1/docker/mooc-db/data:/var/lib/postgresql/data
+      - /volume1/docker/mooc-db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mooc -d mooc"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
