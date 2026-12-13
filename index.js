@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-11-dbpoll';
+const HOST_TAG = 'mooc-admin-12-export';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -41,6 +41,7 @@ const OPEN_ROUTE_PATH = '/mooc-admin/api/open';
 const ADOPT_ROUTE_PATH = '/mooc-admin/api/adopt';
 const PICK_ROUTE_PATH = '/mooc-admin/api/pick-md';
 const DB_ROUTE_PATH = '/mooc-admin/api/db';
+const EXPORT_ROUTE_PATH = '/mooc-admin/api/export-md';
 const BODY_LIMIT = 4 * 1024 * 1024;
 const TEXT_LIMIT = 2000;
 
@@ -713,6 +714,66 @@ async function handleOpen(request, response) {
 }
 
 /**
+ * POST /mooc-admin/api/export-md — 把当前数据写回各学院的记录 md。
+ *
+ * 数据库模式下 md 不再是数据源，这个按钮是「导出一份给人看的报表」：
+ * 用页面上的最新文档渲染，写盘后把指纹记进索引，守卫认得出它是自己写的。
+ */
+async function handleExportMark(request, response) {
+  try {
+    if (request.method !== 'POST') {
+      response.writeHead(405, { allow: 'POST' });
+      response.end();
+      return;
+    }
+    const payload = JSON.parse((await readBody(request)) || '{}');
+    let state = payload && payload.state ? normalize(payload.state) : null;
+    if (!state) {
+      const dbConfig = await readDbConfig();
+      state = dbConfig ? await readStateFromDb(dbConfig) : await readDocument();
+    }
+    const index = await markIndex();
+    const results = [];
+    for (const college of state.colleges || []) {
+      if (!college.folder) {
+        results.push({ id: college.id, name: college.name, ok: false, error: '未绑定文件夹' });
+        continue;
+      }
+      try {
+        const markPath = await resolveMarkPath(college);
+        const rendered = renderMark(college, markPath);
+        await mkdir(dirname(markPath), { recursive: true });
+        await writeFile(markPath, rendered, 'utf8');
+        index[college.id] = {
+          path: markPath,
+          fingerprint: fingerprintOf({ name: college.name, courses: college.courses }),
+          at: Date.now(),
+        };
+        results.push({
+          id: college.id,
+          name: college.name,
+          path: markPath,
+          ok: true,
+          bytes: Buffer.byteLength(rendered, 'utf8'),
+          readOnly: college.readOnly === true,
+        });
+      } catch (error) {
+        results.push({
+          id: college.id,
+          name: college.name,
+          ok: false,
+          error: error && error.message ? error.message : String(error),
+        });
+      }
+    }
+    await saveMarkIndex(index);
+    send(response, 200, { ok: true, results });
+  } catch (error) {
+    send(response, 500, { ok: false, error: error && error.message ? error.message : String(error) });
+  }
+}
+
+/**
  * GET/POST /mooc-admin/api/db — 读写数据库连接配置，并试连一次。
  *
  * 配置只存在本机（`db.json`），不进共享目录；密码回传时打码，页面原样提交
@@ -1339,6 +1400,17 @@ export function apply(ctx) {
           },
         }),
       'mooc-admin: db route',
+    );
+    scoped.effect(
+      () =>
+        scoped.webServer.register({
+          kind: 'exact',
+          path: EXPORT_ROUTE_PATH,
+          handler: (request, response) => {
+            handleExportMark(request, response);
+          },
+        }),
+      'mooc-admin: export route',
     );
     scoped.effect(
       () =>

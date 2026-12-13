@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
     const ADOPT_API = '/mooc-admin/api/adopt';
     const PICK_API = '/mooc-admin/api/pick-md';
     const DB_API = '/mooc-admin/api/db';
+    const EXPORT_API = '/mooc-admin/api/export-md';
     /* 首次打开对话框时的默认值（本机固定环境；换机器改这里或直接在框里改）。 */
     const DB_DEFAULTS = { host: '192.168.3.10', port: '5433', database: 'mooc', user: 'mooc' };
     const LOCAL_KEY = 'mooc-admin:state:v1';
@@ -164,6 +165,10 @@ window.__ModuleLoader__.load({
       dbTookTheirs: '已改用数据库里的版本',
       hostTooOld: '宿主还是旧版本：完全退出应用再启动一次（新路由要重启才加载）',
       refreshedFromDb: '已从数据库刷新（数据库模式不再比对 md 记录）',
+      syncMd: '同步 md',
+      syncMdHint: '把当前数据写回各学院的记录 md（数据库模式下的报表导出）',
+      syncMdDone: '已同步 {n} 份记录 md',
+      syncMdFailed: '同步 md 失败',
       importTitle: '读取记录',
       importIntro: '这份记录里有',
       importCourses: '门课程',
@@ -310,6 +315,10 @@ window.__ModuleLoader__.load({
       dbTookTheirs: 'Switched to the database version',
       hostTooOld: 'The host is still an older build: quit the app completely and start it again',
       refreshedFromDb: 'Refreshed from the database (record .md is not compared in database mode)',
+      syncMd: 'Sync .md',
+      syncMdHint: 'Write the current data back to each college record .md (report export in database mode)',
+      syncMdDone: 'Synced {n} record file(s)',
+      syncMdFailed: 'Syncing .md failed',
       importTitle: 'Read record',
       importIntro: 'This record has',
       importCourses: 'courses',
@@ -1588,6 +1597,39 @@ window.__ModuleLoader__.load({
         setDbInfo({ ok: true, configured: false, config: null, status: null, error: '' });
         setDbDlg(null);
         showNotice(t('dbCleared'));
+      };
+
+      /** 把当前数据写回各学院的记录 md（数据库模式下的「导出报表」）。 */
+      const exportMarks = async () => {
+        if (!state) return;
+        try {
+          const response = await fetch(EXPORT_API, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ state }),
+          });
+          const text = await response.text();
+          let body = null;
+          try {
+            body = text ? JSON.parse(text) : null;
+          } catch (_error) {
+            body = null;
+          }
+          if (!body || body.ok !== true) {
+            const hint =
+              response.status === 404 || !body ? t('hostTooOld') : (body && body.error) || 'HTTP ' + response.status;
+            showNotice(t('syncMdFailed') + '：' + hint);
+            return;
+          }
+          const results = body.results || [];
+          const done = results.filter((item) => item.ok);
+          const failed = results.find((item) => !item.ok);
+          let message = t('syncMdDone').replace('{n}', String(done.length));
+          if (failed) message += '；' + (failed.name || '') + '：' + (failed.error || '失败');
+          showNotice(message);
+        } catch (error) {
+          showNotice(t('syncMdFailed') + '：' + String((error && error.message) || error));
+        }
       };
 
       const bindCollegeFolder = async (collegeId, folder) => {
@@ -3013,21 +3055,21 @@ window.__ModuleLoader__.load({
                 {
                   type: 'button',
                   className: 'dsh-mooc-newBtn',
-                  disabled: !startCollege || chatBusy,
-                  title: startCollege ? t('openChatHint') : t('openChatNoCollege'),
-                  onClick: openConversation,
+                  title: t('syncMdHint'),
+                  onClick: exportMarks,
                 },
-                t('openChat'),
+                t('syncMd'),
               ),
               h(
                 'button',
                 {
                   type: 'button',
                   className: 'dsh-mooc-newBtn',
-                  title: t('refreshHint'),
-                  onClick: refreshMarks,
+                  disabled: !startCollege || chatBusy,
+                  title: startCollege ? t('openChatHint') : t('openChatNoCollege'),
+                  onClick: openConversation,
                 },
-                '⟳ ' + t('refresh'),
+                t('openChat'),
               ),
             ),
           ),
