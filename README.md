@@ -1,14 +1,18 @@
-# 慕课管理（mooc-admin）+ 慕课制作预设
+# 慕课管理（mooc-admin）+ 慕课制作预设 + 技能
 
-一个仓库两个组件，配套使用：
+一个仓库三组东西，配套使用：
 
 | 目录 | 组件 | 装到哪 |
 |---|---|---|
 | 根目录 | 插件 `@local/mooc-admin` | `%USERPROFILE%\.dsh\profiles\desktop\node_modules\@local\mooc-admin` |
 | `preset/` | 预设 `@local/dsh-mooc-preset` | 同一 `@local` 目录下 `dsh-mooc-preset` |
+| `skills/` | 两个技能 | `%USERPROFILE%\.agents\skills\<技能名>\` |
 
 插件负责「记什么、在哪」（数据与文件），预设负责「怎么做」（同一套制作规矩）。
-详见 [preset/README.md](preset/README.md)。
+技能负责「怎么干具体的活」：字幕对齐（`srt-from-audio-script`）与三机位剪辑
+（`mooc-video-production-studio`，**不含剪辑台程序，只保留 PR 工程读写**）。
+
+详见 [preset/README.md](preset/README.md) 与 [skills/README.md](skills/README.md)。
 
 ---
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "慕课制作 · 自带剪辑台"
+  short_description: "内含可运行剪辑台、源码和示例，制作三机位慕课并处理字幕、停顿和气口"
+  default_prompt: "使用 $mooc-video-production-studio 部署随包慕课剪辑台，并根据我的课程素材制作三机位慕课。"

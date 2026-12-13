@@ -1,0 +1,3 @@
+display_name: 语音转字幕
+short_description: Script-aligned SRT from audio, with retiming and QA.
+default_prompt: 用这个音频和对应的演讲词文稿生成 SRT 字幕，时间以音频为准、文字以文稿为准，生成后校验一遍并把字幕整体提前 0.1 秒。
