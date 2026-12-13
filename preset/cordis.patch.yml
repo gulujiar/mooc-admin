@@ -129,6 +129,12 @@
                   判定表单独存一份（如 `讲次与授课教师对照.md`），便于复核。
                 - 同一位老师的人名条、采样素材全课共用一条；换老师才换素材。
 
+                - **数据库模式（可选）**：本机 `~/.dsh/storages/mooc-admin/db.json` 配好 PostgreSQL 后，
+                  面板读写的是数据库（一讲一行 + `rev` 乐观锁），`state.json` 只当本地缓存，
+                  `md` 不再回写、只作历史参考；连不上库时自动退回缓存，改动不丢。
+                  多设备高频读写时**不弹冲突框**：保存只提交「这次改过的字段」（patch），
+                  别人的字段一律不动，同一字段后写者赢，每次变更写一条 `ops` 审计；
+                  面板每 12 秒静默拉取一次，几台机器之间接近实时。
                 ## 数据与记录文件（谁是什么）
                 - `state.json`：**数据源**，默认在 `~/.dsh/storages/mooc-admin/state.json`。
                   结构 `{version, colleges:[{id, name, folder, courses:[{id, name, folder, projects:[...]}]}]}`，
@@ -349,4 +355,5 @@
               searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+
 

@@ -20,8 +20,10 @@ import { basename, dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { hostname } from 'node:os';
+import { readStateFromDb, writeStateToDb, testConnection, applyPatches } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-5-readonly';
+const HOST_TAG = 'mooc-admin-7-patch';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -31,6 +33,7 @@ const DEBUG_ROUTE_PATH = '/mooc-admin/api/debug';
 const OPEN_ROUTE_PATH = '/mooc-admin/api/open';
 const ADOPT_ROUTE_PATH = '/mooc-admin/api/adopt';
 const PICK_ROUTE_PATH = '/mooc-admin/api/pick-md';
+const DB_ROUTE_PATH = '/mooc-admin/api/db';
 const BODY_LIMIT = 4 * 1024 * 1024;
 const TEXT_LIMIT = 2000;
 
@@ -75,6 +78,35 @@ function stateFile() {
   return join(home, 'storages', 'mooc-admin', 'state.json');
 }
 
+/** 数据库连接配置（每台机器一份，不进共享目录）。 */
+function dbConfigFile() {
+  return join(dirname(stateFile()), 'db.json');
+}
+
+async function readDbConfig() {
+  try {
+    const raw = await readFile(dbConfigFile(), 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.host) return null;
+    return parsed;
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return null;
+    return null;
+  }
+}
+
+async function writeDbConfig(config) {
+  const file = dbConfigFile();
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(config, null, 2), 'utf8');
+  return file;
+}
+
+function maskDbConfig(config) {
+  if (!config) return null;
+  return { ...config, password: config.password ? '••••••' : '' };
+}
+
 function text(value, limit = TEXT_LIMIT) {
   return typeof value === 'string' ? value.slice(0, limit) : '';
 }
@@ -116,6 +148,9 @@ function normalize(raw) {
               }
               next[name] = text(value);
             }
+            /* 数据库模式带回来的版本号，原样透传，写回时用来做乐观锁。 */
+            const rev = Number(project && (project._rev ?? project.rev));
+            if (Number.isFinite(rev) && rev > 0) next._rev = rev;
             return next;
           }),
       })),
@@ -642,6 +677,90 @@ async function handleOpen(request, response) {
 }
 
 /**
+ * GET/POST /mooc-admin/api/db — 读写数据库连接配置，并试连一次。
+ *
+ * 配置只存在本机（`db.json`），不进共享目录；密码回传时打码，页面原样提交
+ * 打码值表示「不修改」。
+ */
+async function handleDb(request, response) {
+  try {
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      const config = await readDbConfig();
+      let status = null;
+      let error = '';
+      if (config) {
+        try {
+          status = await testConnection(config);
+        } catch (problem) {
+          error = problem && problem.message ? problem.message : String(problem);
+        }
+      }
+      send(response, 200, {
+        ok: true,
+        configured: Boolean(config),
+        config: maskDbConfig(config),
+        status,
+        error,
+        host: HOST_TAG,
+      });
+      return;
+    }
+    if (request.method === 'POST') {
+      const payload = JSON.parse((await readBody(request)) || '{}');
+      if (payload && payload.clear === true) {
+        try {
+          await unlink(dbConfigFile());
+        } catch (error) {
+          if (!error || error.code !== 'ENOENT') throw error;
+        }
+        send(response, 200, { ok: true, configured: false });
+        return;
+      }
+      const incoming = (payload && payload.config) || {};
+      const current = await readDbConfig();
+      const config = {
+        host: String(incoming.host || '').trim(),
+        port: Number(incoming.port) || 5432,
+        database: String(incoming.database || 'mooc').trim(),
+        user: String(incoming.user || '').trim(),
+        password:
+          incoming.password && incoming.password !== '••••••'
+            ? String(incoming.password)
+            : (current && current.password) || '',
+      };
+      if (!config.host || !config.user) {
+        send(response, 400, { ok: false, error: '需要填写主机和用户名' });
+        return;
+      }
+      let status = null;
+      try {
+        status = await testConnection(config);
+      } catch (problem) {
+        send(response, 200, {
+          ok: false,
+          saved: false,
+          error: problem && problem.message ? problem.message : String(problem),
+        });
+        return;
+      }
+      await writeDbConfig(config);
+      send(response, 200, {
+        ok: true,
+        saved: true,
+        configured: true,
+        config: maskDbConfig(config),
+        status,
+      });
+      return;
+    }
+    response.writeHead(405, { allow: 'GET, HEAD, POST' });
+    response.end();
+  } catch (error) {
+    send(response, 500, { ok: false, error: error && error.message ? error.message : String(error) });
+  }
+}
+
+/**
  * POST /mooc-admin/api/pick-md — 弹一个原生的「选 .md 文件」对话框。
  *
  * 插件的宿主半跑在 Electron 主进程里，所以能直接用 dialog。返回选中的绝对路径，
@@ -764,7 +883,32 @@ async function handleAdopt(request, response) {
 /** Route handler shared by GET and POST. */
 async function handle(request, response) {
   try {
+    const dbConfig = await readDbConfig();
     if (request.method === 'GET' || request.method === 'HEAD') {
+      if (dbConfig) {
+        try {
+          const remote = await readStateFromDb(dbConfig);
+          await writeDocument(remote);
+          send(response, 200, {
+            ok: true,
+            host: HOST_TAG,
+            dbMode: true,
+            state: await withMarkPaths(remote),
+          });
+          return;
+        } catch (error) {
+          /* 数据库连不上：退回本地缓存，断网也能看。 */
+          const cached = await readDocument();
+          send(response, 200, {
+            ok: true,
+            host: HOST_TAG,
+            dbMode: true,
+            dbError: error && error.message ? error.message : String(error),
+            state: await withMarkPaths(cached),
+          });
+          return;
+        }
+      }
       const state = await readDocument();
       send(response, 200, { ok: true, host: HOST_TAG, state: await withMarkPaths(state) });
       return;
@@ -776,6 +920,39 @@ async function handle(request, response) {
       const resolved = Array.isArray(parsed && parsed.resolved)
         ? parsed.resolved.filter((id) => typeof id === 'string')
         : [];
+      if (dbConfig) {
+        try {
+          /* 优先用「只提交改动字段」的 patch；没有 patch 的旧客户端才整份比对。 */
+          const patches = Array.isArray(parsed && parsed.patches) ? parsed.patches : null;
+          const result = patches
+            ? await applyPatches(dbConfig, patches, hostname())
+            : await writeStateToDb(dbConfig, state, hostname());
+          await writeDocument(state);
+          /* 数据库模式也顺手把目录骨架补齐（通用/、六子目录）。 */
+          const folders = await syncFolders(state);
+          send(response, 200, {
+            ok: true,
+            host: HOST_TAG,
+            dbMode: true,
+            state: await withMarkPaths(state),
+            dbWritten: result.written,
+            dbInserted: result.inserted,
+            folders,
+          });
+          return;
+        } catch (error) {
+          /* 写库失败：不要丢用户改动，落本地缓存并把错误报回去。 */
+          await writeDocument(state);
+          send(response, 200, {
+            ok: true,
+            host: HOST_TAG,
+            dbMode: true,
+            dbError: error && error.message ? error.message : String(error),
+            state: await withMarkPaths(state),
+          });
+          return;
+        }
+      }
       const previous = await readDocument();
       await writeDocument(state);
       const index = await markIndex();
@@ -1095,6 +1272,17 @@ export function apply(ctx) {
       () =>
         scoped.webServer.register({
           kind: 'exact',
+          path: DB_ROUTE_PATH,
+          handler: (request, response) => {
+            handleDb(request, response);
+          },
+        }),
+      'mooc-admin: db route',
+    );
+    scoped.effect(
+      () =>
+        scoped.webServer.register({
+          kind: 'exact',
           path: CHAT_ROUTE_PATH,
           handler: (request, response) => {
             handleChat(request, response);
@@ -1115,3 +1303,4 @@ export function apply(ctx) {
     );
   });
 }
+

@@ -44,26 +44,23 @@ mysql -h 192.168.3.25 -P 3307 -u mooc -p -e "select count(*) from mooc.projects;
 字段名是 `snake_case`，与插件 `state.json` 的 `camelCase` 一一对应
 （`teacher_bar ↔ teacherBar`、`sample_audio ↔ sampleAudio` …）。
 
-## 四、并发怎么写
+## 四、并发怎么写（多设备高频读写）
 
-乐观锁，一条语句即可：
+**不弹冲突框**。保存时只提交「这次真正改过的字段」（patch），别人的字段一个都不碰：
 
 ```sql
 UPDATE projects
-   SET srt = ?, rev = rev + 1, updated_by = ?
- WHERE id = ? AND rev = ?;
+   SET srt = $1, rev = rev + 1, updated_by = $2, updated_at = now()
+ WHERE id = $3;
 ```
 
-- 影响 1 行 → 写入成功；
-- 影响 0 行 → 别人刚改过这一行 → 重新拉取该行，提示用户合并**这一格**（不是整份合并）。
+- 两台机器分别改第 51 讲的 SRT 和第 72 讲的标题 → **物理上互不影响**；
+- 同一讲的**不同字段**同时改 → 两个人都不丢；
+- 同一讲的**同一字段**同时改 → 后写者赢（last-write-wins），这是高频场景下唯一可行的策略；
+- 每次变更写一条 `ops`，事后能查「谁在什么时候把哪个字段从什么改成了什么」；
+- 面板每 12 秒静默拉一次最新数据（正在编辑/有弹窗时让路），几台设备之间接近实时。
 
-读取用：
-
-```sql
-SELECT * FROM projects WHERE course_id = ? AND deleted = 0 ORDER BY title;
-```
-
-80 讲在一次查询里就是几十 KB，不需要增量同步。
+想回滚某个人的某次改动，查 `ops` 就知道原值，改回去即可。
 
 ## 五、插件怎么接
 

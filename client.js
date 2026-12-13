@@ -30,6 +30,7 @@ window.__ModuleLoader__.load({
     const OPEN_API = '/mooc-admin/api/open';
     const ADOPT_API = '/mooc-admin/api/adopt';
     const PICK_API = '/mooc-admin/api/pick-md';
+    const DB_API = '/mooc-admin/api/db';
     const LOCAL_KEY = 'mooc-admin:state:v1';
 
     const zh = {
@@ -136,6 +137,29 @@ window.__ModuleLoader__.load({
       readFile: '读取',
       browseFile: '选 .md 文件…',
       importLoose: '这个 .md 是从浏览器直接读的，拿不到它所在的文件夹；创建后可以在学院里补绑文件夹。',
+      dbButton: '数据库',
+      dbTitle: '数据库连接',
+      dbHint: '填 PostgreSQL 地址；连上后面板和数据库实时同步，断网自动退回本地缓存。',
+      dbHost: '主机',
+      dbPort: '端口',
+      dbName: '数据库名',
+      dbUser: '用户名',
+      dbPassword: '密码',
+      dbSave: '测试并保存',
+      dbClear: '清除配置',
+      dbSaved: '数据库已连接，正在按库里的数据刷新',
+      dbCleared: '已取消数据库模式，改回本地文件',
+      dbNotConfigured: '未配置数据库',
+      dbConnected: '数据库已连接（{n} 个项目）',
+      dbBroken: '数据库连不上',
+      dbOffline: '数据库连不上，已用本地缓存',
+      dbStatusLine: '{version} · {colleges} 学院 / {courses} 课程 / {projects} 项目',
+      dbConflictTitle: '有讲次被别人改过',
+      dbConflictSummary: '{projects} 讲 / {fields} 个字段冲突',
+      dbConflictBy: '改过',
+      dbTakeTheirs: '用他的（丢弃我的）',
+      dbKeepMine: '保留我的（覆盖他的）',
+      dbTookTheirs: '已改用数据库里的版本',
       importTitle: '读取记录',
       importIntro: '这份记录里有',
       importCourses: '门课程',
@@ -257,6 +281,29 @@ window.__ModuleLoader__.load({
       readFile: 'Read',
       browseFile: 'Choose .md file…',
       importLoose: 'This .md was read in the browser, so its folder is unknown; bind the folder later if you need it.',
+      dbButton: 'Database',
+      dbTitle: 'Database connection',
+      dbHint: 'Point at PostgreSQL; the panel then syncs live with the database, and falls back to the local cache when offline.',
+      dbHost: 'Host',
+      dbPort: 'Port',
+      dbName: 'Database',
+      dbUser: 'User',
+      dbPassword: 'Password',
+      dbSave: 'Test and save',
+      dbClear: 'Clear',
+      dbSaved: 'Connected; refreshing from the database',
+      dbCleared: 'Database mode off, back to local files',
+      dbNotConfigured: 'No database',
+      dbConnected: 'Database connected ({n} projects)',
+      dbBroken: 'Database unreachable',
+      dbOffline: 'Database unreachable, using the local cache',
+      dbStatusLine: '{version} · {colleges} colleges / {courses} courses / {projects} projects',
+      dbConflictTitle: 'Some lectures changed elsewhere',
+      dbConflictSummary: '{projects} lecture(s) / {fields} field(s)',
+      dbConflictBy: 'changed by',
+      dbTakeTheirs: 'Take theirs',
+      dbKeepMine: 'Keep mine',
+      dbTookTheirs: 'Switched to the database version',
       importTitle: 'Read record',
       importIntro: 'This record has',
       importCourses: 'courses',
@@ -439,8 +486,10 @@ window.__ModuleLoader__.load({
       return body.state;
     }
 
-    async function saveRemote(state, resolved) {
-      const payload = resolved && resolved.length > 0 ? { state, resolved } : { state };
+    async function saveRemote(state, resolved, patches) {
+      const payload = { state };
+      if (resolved && resolved.length > 0) payload.resolved = resolved;
+      if (Array.isArray(patches) && patches.length > 0) payload.patches = patches;
       const response = await fetch(API, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -450,6 +499,36 @@ window.__ModuleLoader__.load({
       const body = await response.json();
       if (!body || body.ok !== true) throw new Error('bad payload');
       return body;
+    }
+
+    /** 只挑出「这次真正改过的字段」，写库时按 patch 提交（多设备高频也不互相覆盖）。 */
+    const DIFF_FIELDS = ['title', 'teacher', 'teacherBar', 'script', 'ppt', 'sampleAudio',
+      'sampleVideo', 'voice', 'avatar', 'srt', 'opening', 'heading', 'ending'];
+    function buildPatches(next, base) {
+      const before = new Map();
+      for (const college of (base && base.colleges) || []) {
+        for (const course of college.courses || []) {
+          for (const project of course.projects || []) before.set(project.id, project);
+        }
+      }
+      const patches = [];
+      for (const college of next.colleges || []) {
+        for (const course of college.courses || []) {
+          for (const project of course.projects || []) {
+            const prev = before.get(project.id);
+            const fields = {};
+            for (const key of DIFF_FIELDS) {
+              if (!prev || String(prev[key] || '') !== String(project[key] || '')) {
+                fields[key] = String(project[key] || '');
+              }
+            }
+            if (Object.keys(fields).length > 0) {
+              patches.push({ id: project.id, courseId: course.id, fields });
+            }
+          }
+        }
+      }
+      return patches;
     }
 
     /** 读一份记录（文件夹或 .md 文件），拿到里面的课程和项目。 */
@@ -713,6 +792,12 @@ window.__ModuleLoader__.load({
       const [editingCell, setEditingCell] = React.useState(null);
       const [pendingApply, setPendingApply] = React.useState(null);
       const [importDlg, setImportDlg] = React.useState(null);
+      const [dbInfo, setDbInfo] = React.useState(null);
+      const [dbDlg, setDbDlg] = React.useState(null);
+      /** 上一次与宿主对齐时的文档，用来算「这次改了哪些字段」。 */
+      const baselineRef = React.useRef(null);
+      /** 有弹窗/正在保存时不做后台刷新，免得把手上的编辑冲掉。 */
+      const busyRef = React.useRef(false);
       const [conflict, setConflict] = React.useState(null);
       const [notice, setNotice] = React.useState(null);
       const noticeTimer = React.useRef(null);
@@ -750,12 +835,40 @@ window.__ModuleLoader__.load({
         return () => window.removeEventListener('mooc-admin:state', onState);
       }, []);
 
+      /* 数据库模式：每 12 秒悄悄对齐一次，几台设备之间接近实时。 */
+      React.useEffect(() => {
+        if (!dbInfo || !dbInfo.status) return undefined;
+        const timer = setInterval(async () => {
+          if (busyRef.current) return;
+          try {
+            const remote = await loadRemote();
+            if (!remote || !Array.isArray(remote.colleges)) return;
+            baselineRef.current = remote;
+            setState(remote);
+            setMode('host');
+            setSaveState('saved');
+          } catch (_error) {
+            /* 断网就保持现状，下一次再试 */
+          }
+        }, 12000);
+        return () => clearInterval(timer);
+      }, [dbInfo]);
+
       React.useEffect(() => {
         let cancelled = false;
         (async () => {
+          /* 顺带问一下宿主：这台机器配了数据库没、连不连得上。 */
+          try {
+            const response = await fetch(DB_API, { cache: 'no-store' });
+            const info = await response.json();
+            if (!cancelled && info && info.ok) setDbInfo(info);
+          } catch (_error) {
+            /* 数据库是可选能力，取不到就当没配 */
+          }
           try {
             const remote = await loadRemote();
             if (cancelled) return;
+            baselineRef.current = remote;
             setState(remote);
             setMode('host');
             setExpanded(
@@ -819,6 +932,7 @@ window.__ModuleLoader__.load({
             const remote = await loadRemote();
             if (remote && Array.isArray(remote.colleges)) {
               pendingState.current = null;
+              baselineRef.current = remote;
               setState(remote);
               saveLocal(remote);
               current = remote;
@@ -1287,8 +1401,10 @@ window.__ModuleLoader__.load({
           const snapshot = pendingState.current;
           if (!snapshot) return;
           try {
-            const result = await saveRemote(snapshot, resolvedIds);
+            const patches = buildPatches(snapshot, baselineRef.current);
+            const result = await saveRemote(snapshot, resolvedIds, patches);
             const echoed = result.state;
+            baselineRef.current = echoed && Array.isArray(echoed.colleges) ? echoed : snapshot;
             setMode('host');
             setSaveState('saved');
             /* The other mount of this page (the right drawer) follows along. */
@@ -1337,6 +1453,10 @@ window.__ModuleLoader__.load({
             if (Array.isArray(echoed.conflicts) && echoed.conflicts.length > 0) {
               resolveConflicts(echoed.conflicts, snapshot);
             }
+            /* 数据库模式：写库失败只提示，改动已落本地缓存。 */
+            if (result.dbError) {
+              showNotice(t('dbOffline') + '：' + result.dbError);
+            }
           } catch (_error) {
             saveLocal(snapshot);
             setMode('local');
@@ -1349,6 +1469,85 @@ window.__ModuleLoader__.load({
        * 绑定文件夹：先把文件夹里已有的记录读进来（有就合并），并默认设为只读，
        * 这样「别人绑我的文件夹」只会读走内容，不会把记录写坏。
        */
+      const findProjectById = (doc, projectId) => {
+        for (const college of doc.colleges || []) {
+          for (const course of college.courses || []) {
+            const hit = (course.projects || []).find((project) => project.id === projectId);
+            if (hit) return hit;
+          }
+        }
+        return null;
+      };
+
+      const dbStatusText = (info) => {
+        if (!info || !info.configured) return t('dbNotConfigured');
+        if (info.status) return t('dbConnected').replace('{n}', String(info.status.projects));
+        return t('dbBroken');
+      };
+
+      const openDbDialog = () => {
+        const config = (dbInfo && dbInfo.config) || {};
+        setDbDlg({
+          host: config.host || '',
+          port: String(config.port || 5432),
+          database: config.database || 'mooc',
+          user: config.user || '',
+          password: config.password || '',
+          busy: false,
+          error: '',
+          status: (dbInfo && dbInfo.status) || null,
+        });
+      };
+
+      const saveDbConfig = async () => {
+        if (!dbDlg) return;
+        setDbDlg((prev) => ({ ...prev, busy: true, error: '' }));
+        try {
+          const response = await fetch(DB_API, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              config: {
+                host: dbDlg.host,
+                port: Number(dbDlg.port) || 5432,
+                database: dbDlg.database,
+                user: dbDlg.user,
+                password: dbDlg.password,
+              },
+            }),
+          });
+          const body = await response.json();
+          if (!body || body.ok !== true) {
+            setDbDlg((prev) => ({ ...prev, busy: false, error: (body && body.error) || 'HTTP ' + response.status }));
+            return;
+          }
+          setDbInfo({ ok: true, configured: true, config: body.config, status: body.status, error: '' });
+          setDbDlg(null);
+          showNotice(t('dbSaved'));
+          /* 立刻按新配置重新拉一次数据。 */
+          const remote = await loadRemote();
+          setState(remote);
+          setMode('host');
+        } catch (error) {
+          setDbDlg((prev) => ({ ...prev, busy: false, error: String((error && error.message) || error) }));
+        }
+      };
+
+      const clearDbConfig = async () => {
+        try {
+          await fetch(DB_API, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ clear: true }),
+          });
+        } catch (_error) {
+          /* 忽略：清不掉也不影响本地 */
+        }
+        setDbInfo({ ok: true, configured: false, config: null, status: null, error: '' });
+        setDbDlg(null);
+        showNotice(t('dbCleared'));
+      };
+
       const bindCollegeFolder = async (collegeId, folder) => {
         if (!state) return;
         let adopted = null;
@@ -1924,6 +2123,88 @@ window.__ModuleLoader__.load({
 
       /* One project is one row of path cells — there is no project page. */
       /* 从记录文件新建学院：可以选文件夹（再点里面的 .md）、直接选 .md 文件、或粘贴路径。 */
+      /* 数据库连接设置 */
+      const renderDbDialog = () => {
+        if (!dbDlg) return null;
+        const field = (label, key, extra) =>
+          h(
+            'div',
+            { className: 'dsh-mooc-dialogField' },
+            h('span', { className: 'dsh-mooc-dialogFieldLabel' }, label),
+            h('input', {
+              className: 'dsh-mooc-dialogInput',
+              value: dbDlg[key],
+              ...(extra || {}),
+              onChange: (event) => setDbDlg((prev) => ({ ...prev, [key]: event.target.value, error: '' })),
+            }),
+          );
+        return h(
+          'div',
+          { className: 'dsh-mooc-dialogLayer', onMouseDown: () => setDbDlg(null) },
+          h(
+            'div',
+            {
+              className: 'dsh-mooc-dialog',
+              role: 'dialog',
+              'aria-modal': 'true',
+              'aria-label': t('dbTitle'),
+              onMouseDown: stop,
+            },
+            h(
+              'div',
+              { className: 'dsh-mooc-dialogHead' },
+              h('span', { className: 'dsh-mooc-dialogTitle' }, t('dbTitle')),
+              h('span', { className: 'dsh-mooc-dialogSub' }, dbStatusText(dbInfo)),
+            ),
+            h(
+              'div',
+              { className: 'dsh-mooc-dialogField' },
+              field(t('dbHost'), 'host', { placeholder: '192.168.3.10', autoFocus: true }),
+              field(t('dbPort'), 'port', { placeholder: '5432' }),
+              field(t('dbName'), 'database', { placeholder: 'mooc' }),
+              field(t('dbUser'), 'user', { placeholder: 'mooc' }),
+              field(t('dbPassword'), 'password', { type: 'password', placeholder: '••••••' }),
+              dbDlg.status
+                ? h(
+                    'p',
+                    { className: 'dsh-mooc-dialogMeta' },
+                    t('dbStatusLine')
+                      .replace('{version}', String(dbDlg.status.version || '').split(' ').slice(0, 2).join(' '))
+                      .replace('{colleges}', String(dbDlg.status.colleges))
+                      .replace('{courses}', String(dbDlg.status.courses))
+                      .replace('{projects}', String(dbDlg.status.projects)),
+                  )
+                : h('p', { className: 'dsh-mooc-dialogHint' }, t('dbHint')),
+              dbDlg.error
+                ? h('p', { className: 'dsh-mooc-dialogHint' }, t('importFailed') + '：' + dbDlg.error)
+                : null,
+            ),
+            h(
+              'div',
+              { className: 'dsh-mooc-dialogFoot' },
+              h('button', { type: 'button', className: 'dsh-mooc-btn', onClick: () => setDbDlg(null) }, t('cancel')),
+              (dbInfo && dbInfo.configured)
+                ? h(
+                    'button',
+                    { type: 'button', className: 'dsh-mooc-btn', onClick: clearDbConfig },
+                    t('dbClear'),
+                  )
+                : null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsh-mooc-btn dsh-mooc-btnPrimary',
+                  disabled: dbDlg.busy,
+                  onClick: saveDbConfig,
+                },
+                dbDlg.busy ? t('saving') : t('dbSave'),
+              ),
+            ),
+          ),
+        );
+      };
+
       const renderImportCollegeDialog = () => {
         if (!importDlg) return null;
         const close = () => setImportDlg(null);
@@ -2619,6 +2900,11 @@ window.__ModuleLoader__.load({
       const statusText =
         saveState === 'saving' ? t('saving') : saveState === 'saved' ? t('saved') : '';
 
+      /* 有人正在编辑 / 有弹窗 / 正在保存时，后台刷新让路。 */
+      busyRef.current =
+        saveState === 'saving' ||
+        Boolean(editingCell || draft || renaming || dbDlg || importDlg || pendingApply || pendingDelete);
+
       return h(
         'div',
         { className: 'dsh-mooc-root' },
@@ -2659,6 +2945,16 @@ window.__ModuleLoader__.load({
                     t('openDir'),
                   )
                 : null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'dsh-mooc-newBtn',
+                  title: t('dbHint'),
+                  onClick: openDbDialog,
+                },
+                (dbInfo && dbInfo.configured && dbInfo.status ? '● ' : '○ ') + t('dbButton'),
+              ),
               h(
                 'button',
                 {
@@ -2746,6 +3042,7 @@ window.__ModuleLoader__.load({
         renderCellDialog(),
         renderImportDialog(),
         renderImportCollegeDialog(),
+        renderDbDialog(),
       );
     }
 
@@ -3117,4 +3414,3 @@ window.__ModuleLoader__.load({
     };
   },
 });
-
