@@ -116,6 +116,31 @@ function columnOf(key) {
  * 这是高频多设备场景下的正确写法：谁改了哪个字段就只写哪个字段，
  * 别人的字段不会被自己的旧快照覆盖；同一字段后写者赢，全部记 ops。
  */
+/** 明确点名要删的学院/课程/项目（外键 ON DELETE CASCADE 会带走下级）。 */
+export async function deleteRows(config, deletes) {
+  const bag = deletes || {};
+  const groups = [
+    ['projects', bag.projects],
+    ['courses', bag.courses],
+    ['colleges', bag.colleges],
+  ];
+  const db = await open(config, 10000);
+  let removed = 0;
+  try {
+    for (const [table, ids] of groups) {
+      const list = (ids || []).filter((id) => typeof id === 'string' && id.length > 0);
+      if (list.length === 0) continue;
+      const result = await db.query(
+        `delete from ${table} where id in (${list.map(literal).join(', ')}) returning id`,
+      );
+      removed += result.rows.length;
+    }
+    return { removed };
+  } finally {
+    await db.close();
+  }
+}
+
 /**
  * 先把学院/课程这两层落到库里（幂等），再写项目。
  *

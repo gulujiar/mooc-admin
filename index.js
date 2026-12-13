@@ -27,9 +27,10 @@ import {
   testConnection,
   applyPatches,
   upsertTree,
+  deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-9-tree';
+const HOST_TAG = 'mooc-admin-10-delete';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -969,6 +970,9 @@ async function handle(request, response) {
         try {
           /* 优先用「只提交改动字段」的 patch；没有 patch 的旧客户端才整份比对。 */
           const patches = Array.isArray(parsed && parsed.patches) ? parsed.patches : null;
+          const deletes = (parsed && parsed.deletes) || null;
+          /* 先删用户点掉的（学院/课程/项目），级联带走下级行。 */
+          const removed = deletes ? await deleteRows(dbConfig, deletes) : { removed: 0 };
           /* 新建的学院/课程要先落库，否则项目的外键找不到 course_id。 */
           await upsertTree(dbConfig, state, hostname());
           const result = patches
@@ -985,6 +989,7 @@ async function handle(request, response) {
             state: await withMarkPaths(state),
             dbWritten: result.written,
             dbInserted: result.inserted,
+            dbRemoved: removed.removed,
             folders,
           });
           return;
@@ -1353,3 +1358,4 @@ export function apply(ctx) {
     );
   });
 }
+

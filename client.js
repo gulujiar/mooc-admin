@@ -490,10 +490,14 @@ window.__ModuleLoader__.load({
       return body.state;
     }
 
-    async function saveRemote(state, resolved, patches) {
+    async function saveRemote(state, resolved, patches, deletes) {
       const payload = { state };
       if (resolved && resolved.length > 0) payload.resolved = resolved;
       if (Array.isArray(patches) && patches.length > 0) payload.patches = patches;
+      if (deletes) {
+        const any = (deletes.colleges || []).length + (deletes.courses || []).length + (deletes.projects || []).length;
+        if (any > 0) payload.deletes = deletes;
+      }
       const response = await fetch(API, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -802,6 +806,8 @@ window.__ModuleLoader__.load({
       const baselineRef = React.useRef(null);
       /** 有弹窗/正在保存时不做后台刷新，免得把手上的编辑冲掉。 */
       const busyRef = React.useRef(false);
+      /** 待提交的删除清单（学院/课程/项目各一组 id）。 */
+      const deletesRef = React.useRef({ colleges: [], courses: [], projects: [] });
       const [conflict, setConflict] = React.useState(null);
       const [notice, setNotice] = React.useState(null);
       const noticeTimer = React.useRef(null);
@@ -1406,7 +1412,13 @@ window.__ModuleLoader__.load({
           if (!snapshot) return;
           try {
             const patches = buildPatches(snapshot, baselineRef.current);
-            const result = await saveRemote(snapshot, resolvedIds, patches);
+            const pendingDeletes = {
+              colleges: [...(deletesRef.current.colleges || [])],
+              courses: [...(deletesRef.current.courses || [])],
+              projects: [...(deletesRef.current.projects || [])],
+            };
+            const result = await saveRemote(snapshot, resolvedIds, patches, pendingDeletes);
+            deletesRef.current = { colleges: [], courses: [], projects: [] };
             const echoed = result.state;
             baselineRef.current = echoed && Array.isArray(echoed.colleges) ? echoed : snapshot;
             setMode('host');
@@ -1688,9 +1700,20 @@ window.__ModuleLoader__.load({
       };
 
       /** Delete one node by its target coordinates. */
+      const queueDelete = (kind, id) => {
+        const bag = deletesRef.current;
+        if (!bag[kind]) bag[kind] = [];
+        if (!bag[kind].includes(id)) bag[kind].push(id);
+      };
+
       const removeTarget = (target) => {
         if (!state || !target) return;
         const next = clone(state);
+        /* 记下「明确点名要删」的 id：多设备下只删用户点掉的那些，
+           不会因为自己的旧快照里没有别人新建的课程就把它删掉。 */
+        if (target.kind === 'college') queueDelete('colleges', target.collegeId);
+        else if (target.kind === 'course') queueDelete('courses', target.courseId);
+        else queueDelete('projects', target.projectId);
         if (target.kind === 'college') {
           next.colleges = (next.colleges || []).filter((item) => item.id !== target.collegeId);
         } else {
@@ -3431,4 +3454,3 @@ window.__ModuleLoader__.load({
     };
   },
 });
-
