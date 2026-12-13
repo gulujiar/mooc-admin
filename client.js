@@ -31,6 +31,8 @@ window.__ModuleLoader__.load({
     const ADOPT_API = '/mooc-admin/api/adopt';
     const PICK_API = '/mooc-admin/api/pick-md';
     const DB_API = '/mooc-admin/api/db';
+    /* 首次打开对话框时的默认值（本机固定环境；换机器改这里或直接在框里改）。 */
+    const DB_DEFAULTS = { host: '192.168.3.10', port: '5433', database: 'mooc', user: 'mooc' };
     const LOCAL_KEY = 'mooc-admin:state:v1';
 
     const zh = {
@@ -160,6 +162,7 @@ window.__ModuleLoader__.load({
       dbTakeTheirs: '用他的（丢弃我的）',
       dbKeepMine: '保留我的（覆盖他的）',
       dbTookTheirs: '已改用数据库里的版本',
+      hostTooOld: '宿主还是旧版本：完全退出应用再启动一次（新路由要重启才加载）',
       importTitle: '读取记录',
       importIntro: '这份记录里有',
       importCourses: '门课程',
@@ -304,6 +307,7 @@ window.__ModuleLoader__.load({
       dbTakeTheirs: 'Take theirs',
       dbKeepMine: 'Keep mine',
       dbTookTheirs: 'Switched to the database version',
+      hostTooOld: 'The host is still an older build: quit the app completely and start it again',
       importTitle: 'Read record',
       importIntro: 'This record has',
       importCourses: 'courses',
@@ -1488,10 +1492,10 @@ window.__ModuleLoader__.load({
       const openDbDialog = () => {
         const config = (dbInfo && dbInfo.config) || {};
         setDbDlg({
-          host: config.host || '',
-          port: String(config.port || 5433),
-          database: config.database || 'mooc',
-          user: config.user || '',
+          host: config.host || DB_DEFAULTS.host,
+          port: String(config.port || DB_DEFAULTS.port),
+          database: config.database || DB_DEFAULTS.database,
+          user: config.user || DB_DEFAULTS.user,
           password: config.password || '',
           busy: false,
           error: '',
@@ -1509,16 +1513,29 @@ window.__ModuleLoader__.load({
             body: JSON.stringify({
               config: {
                 host: dbDlg.host,
-                port: Number(dbDlg.port) || 5432,
+                port: Number(dbDlg.port) || 5433,
                 database: dbDlg.database,
                 user: dbDlg.user,
                 password: dbDlg.password,
               },
             }),
           });
-          const body = await response.json();
+          const text = await response.text();
+          let body = null;
+          try {
+            body = text ? JSON.parse(text) : null;
+          } catch (_error) {
+            body = null;
+          }
           if (!body || body.ok !== true) {
-            setDbDlg((prev) => ({ ...prev, busy: false, error: (body && body.error) || 'HTTP ' + response.status }));
+            /* 404 / 空响应 = 宿主还没加载数据库模块（新版才有的路由）。 */
+            const fallback =
+              response.status === 404 || !body ? t('hostTooOld') : 'HTTP ' + response.status;
+            setDbDlg((prev) => ({
+              ...prev,
+              busy: false,
+              error: (body && body.error) || fallback,
+            }));
             return;
           }
           setDbInfo({ ok: true, configured: true, config: body.config, status: body.status, error: '' });
@@ -2159,10 +2176,10 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'dsh-mooc-dialogField' },
-              field(t('dbHost'), 'host', { placeholder: '192.168.3.10', autoFocus: true }),
-              field(t('dbPort'), 'port', { placeholder: '5433' }),
-              field(t('dbName'), 'database', { placeholder: 'mooc' }),
-              field(t('dbUser'), 'user', { placeholder: 'mooc' }),
+              field(t('dbHost'), 'host', { placeholder: DB_DEFAULTS.host, autoFocus: true }),
+              field(t('dbPort'), 'port', { placeholder: DB_DEFAULTS.port }),
+              field(t('dbName'), 'database', { placeholder: DB_DEFAULTS.database }),
+              field(t('dbUser'), 'user', { placeholder: DB_DEFAULTS.user }),
               field(t('dbPassword'), 'password', { type: 'password', placeholder: '••••••' }),
               dbDlg.status
                 ? h(
