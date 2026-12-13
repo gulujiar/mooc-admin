@@ -163,6 +163,7 @@ window.__ModuleLoader__.load({
       dbKeepMine: '保留我的（覆盖他的）',
       dbTookTheirs: '已改用数据库里的版本',
       hostTooOld: '宿主还是旧版本：完全退出应用再启动一次（新路由要重启才加载）',
+      refreshedFromDb: '已从数据库刷新（数据库模式不再比对 md 记录）',
       importTitle: '读取记录',
       importIntro: '这份记录里有',
       importCourses: '门课程',
@@ -308,6 +309,7 @@ window.__ModuleLoader__.load({
       dbKeepMine: 'Keep mine',
       dbTookTheirs: 'Switched to the database version',
       hostTooOld: 'The host is still an older build: quit the app completely and start it again',
+      refreshedFromDb: 'Refreshed from the database (record .md is not compared in database mode)',
       importTitle: 'Read record',
       importIntro: 'This record has',
       importCourses: 'courses',
@@ -952,12 +954,23 @@ window.__ModuleLoader__.load({
             return;
           }
         }
+        /* 数据库模式：数据源是库、不是 md，别再拿磁盘上的旧记录弹「读取记录」。
+           （否则会去比对某个别的学院的 md，提示跟当前看到的完全对不上。） */
+        if (dbInfo && dbInfo.status) {
+          saveLocal(current);
+          showNotice(t('refreshedFromDb'));
+          return;
+        }
         if (!(current.colleges || []).some((college) => college.folder)) {
           return;
         }
         try {
           const result = await pollMarks();
-          const changed = (result.colleges || []).find((college) => college.external);
+          /* 只认当前选中的那个学院；没选中就不打扰。 */
+          const scopeId = selection && selection.collegeId;
+          const changed = (result.colleges || []).find(
+            (college) => college.external && (!scopeId || college.id === scopeId),
+          );
           if (!changed) {
             showNotice(t('upToDate'));
             return;

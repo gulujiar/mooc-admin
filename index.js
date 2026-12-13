@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-10-delete';
+const HOST_TAG = 'mooc-admin-11-dbpoll';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -1045,6 +1045,12 @@ async function handle(request, response) {
  */
 async function handlePoll(request, response) {
   try {
+    /* 数据库模式：md 只是历史记录，不再是数据源，别拿它报「外部改动」。 */
+    const dbConfig = await readDbConfig();
+    if (dbConfig) {
+      send(response, 200, { ok: true, dbMode: true, colleges: [] });
+      return;
+    }
     const state = await readDocument();
     const index = await markIndex();
     const colleges = [];
