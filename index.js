@@ -21,7 +21,13 @@ import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
-import { readStateFromDb, writeStateToDb, testConnection, applyPatches } from './db-sync.js';
+import {
+  readStateFromDb,
+  writeStateToDb,
+  testConnection,
+  applyPatches,
+  upsertTree,
+} from './db-sync.js';
 
 const HOST_TAG = 'mooc-admin-9-tree';
 
@@ -1347,4 +1353,3 @@ export function apply(ctx) {
     );
   });
 }
-
