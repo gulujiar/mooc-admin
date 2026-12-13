@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 
 const HOST_TAG = 'mooc-admin-5-readonly';
 
@@ -29,6 +30,7 @@ const CHAT_ROUTE_PATH = '/mooc-admin/api/chat';
 const DEBUG_ROUTE_PATH = '/mooc-admin/api/debug';
 const OPEN_ROUTE_PATH = '/mooc-admin/api/open';
 const ADOPT_ROUTE_PATH = '/mooc-admin/api/adopt';
+const PICK_ROUTE_PATH = '/mooc-admin/api/pick-md';
 const BODY_LIMIT = 4 * 1024 * 1024;
 const TEXT_LIMIT = 2000;
 
@@ -640,6 +642,54 @@ async function handleOpen(request, response) {
 }
 
 /**
+ * POST /mooc-admin/api/pick-md — 弹一个原生的「选 .md 文件」对话框。
+ *
+ * 插件的宿主半跑在 Electron 主进程里，所以能直接用 dialog。返回选中的绝对路径，
+ * 页面据此把文件所在文件夹当作学院文件夹（dir = 记录所在目录）。
+ */
+async function handlePickMark(request, response) {
+  try {
+    if (request.method !== 'POST') {
+      response.writeHead(405, { allow: 'POST' });
+      response.end();
+      return;
+    }
+    const payload = JSON.parse((await readBody(request)) || '{}');
+    const startDir = String((payload && payload.folder) || '').trim();
+    const require = createRequire(import.meta.url);
+    let electron;
+    try {
+      electron = require('electron');
+    } catch (error) {
+      send(response, 501, { ok: false, error: 'electron unavailable: ' + (error && error.message) });
+      return;
+    }
+    const { dialog } = electron || {};
+    if (!dialog || typeof dialog.showOpenDialog !== 'function') {
+      send(response, 501, { ok: false, error: 'native dialog unavailable' });
+      return;
+    }
+    const options = {
+      title: '选择慕课管理的记录文件',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Markdown 记录', extensions: ['md'] },
+        { name: '全部文件', extensions: ['*'] },
+      ],
+    };
+    if (startDir) options.defaultPath = startDir;
+    const result = await dialog.showOpenDialog(options);
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+      send(response, 200, { ok: true, canceled: true, path: '' });
+      return;
+    }
+    send(response, 200, { ok: true, canceled: false, path: result.filePaths[0] });
+  } catch (error) {
+    send(response, 500, { ok: false, error: error && error.message ? error.message : String(error) });
+  }
+}
+
+/**
  * POST /mooc-admin/api/adopt — 读一份记录，把里面的课程/项目原样交回页面。
  *
  * 传文件夹：用它里面那份记录（同名优先，其次是唯一的 .md），并把同目录
@@ -1034,6 +1084,17 @@ export function apply(ctx) {
       () =>
         scoped.webServer.register({
           kind: 'exact',
+          path: PICK_ROUTE_PATH,
+          handler: (request, response) => {
+            handlePickMark(request, response);
+          },
+        }),
+      'mooc-admin: pick route',
+    );
+    scoped.effect(
+      () =>
+        scoped.webServer.register({
+          kind: 'exact',
           path: CHAT_ROUTE_PATH,
           handler: (request, response) => {
             handleChat(request, response);
@@ -1054,4 +1115,3 @@ export function apply(ctx) {
     );
   });
 }
-

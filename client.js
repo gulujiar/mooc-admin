@@ -29,6 +29,7 @@ window.__ModuleLoader__.load({
     const DEBUG_API = '/mooc-admin/api/debug';
     const OPEN_API = '/mooc-admin/api/open';
     const ADOPT_API = '/mooc-admin/api/adopt';
+    const PICK_API = '/mooc-admin/api/pick-md';
     const LOCAL_KEY = 'mooc-admin:state:v1';
 
     const zh = {
@@ -133,6 +134,8 @@ window.__ModuleLoader__.load({
       importCreate: '创建学院',
       browse: '浏览…',
       readFile: '读取',
+      browseFile: '选 .md 文件…',
+      importLoose: '这个 .md 是从浏览器直接读的，拿不到它所在的文件夹；创建后可以在学院里补绑文件夹。',
       importTitle: '读取记录',
       importIntro: '这份记录里有',
       importCourses: '门课程',
@@ -252,6 +255,8 @@ window.__ModuleLoader__.load({
       importCreate: 'Create college',
       browse: 'Browse…',
       readFile: 'Read',
+      browseFile: 'Choose .md file…',
+      importLoose: 'This .md was read in the browser, so its folder is unknown; bind the folder later if you need it.',
       importTitle: 'Read record',
       importIntro: 'This record has',
       importCourses: 'courses',
@@ -377,6 +382,8 @@ window.__ModuleLoader__.load({
 .dsh-mooc-dialogInput{box-sizing:border-box;width:100%;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;outline:none}
 .dsh-mooc-dialogInput:focus{border-color:var(--dsw-alias-brand-primary)}
 .dsh-mooc-dialogLine{display:flex;align-items:center;gap:8px}
+.dsh-mooc-dialogLine>.dsh-mooc-dialogInput{flex:1 1 auto;min-width:0}
+.dsh-mooc-dialogLine>.dsh-mooc-btn,.dsh-mooc-dialogLine>button{flex:0 0 auto;white-space:nowrap}
 .dsh-mooc-pathField{box-sizing:border-box;width:100%;height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:text;outline:none}
 .dsh-mooc-pathField:hover{border-color:var(--dsw-alias-border-l2)}
 .dsh-mooc-pathField:focus-visible{border-color:var(--dsw-alias-brand-primary)}
@@ -467,6 +474,55 @@ window.__ModuleLoader__.load({
         folder: course.folder || '',
         projects: (course.projects || []).map((project) => newProject(project.title, project)),
       }));
+    }
+
+    /** 前端兜底解析：拿不到真实路径时，直接在浏览器里把 .md 内容读成课程。 */
+    const MD_FIELDS = {
+      片头: 'opening', 标题: 'heading', 片尾: 'ending',
+      采样声音: 'sampleAudio', 采样视频: 'sampleVideo', 计算声音: 'voice',
+      教师名: 'teacher', 人名条: 'teacherBar', 文稿: 'script', PPT: 'ppt', SRT: 'srt', 数字人: 'avatar',
+    };
+    function parseMarkText(raw) {
+      const result = { name: '', courses: [] };
+      let course = null;
+      let project = null;
+      for (const rawLine of String(raw || '').split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('>')) continue;
+        let m = /^###\s+(.+)$/.exec(line);
+        if (m) {
+          if (!course) {
+            course = { name: '', projects: [] };
+            result.courses.push(course);
+          }
+          project = { title: m[1].trim() };
+          course.projects.push(project);
+          continue;
+        }
+        m = /^##\s+(.+)$/.exec(line);
+        if (m) {
+          course = { name: m[1].trim(), folder: '', projects: [] };
+          result.courses.push(course);
+          project = null;
+          continue;
+        }
+        m = /^#\s+(.+)$/.exec(line);
+        if (m) {
+          result.name = m[1].trim();
+          continue;
+        }
+        m = /^[-*]\s*([^：:]+)[：:]\s*(.*)$/.exec(line);
+        if (m) {
+          const label = m[1].trim();
+          const value = m[2].trim() === '—' ? '' : m[2].trim();
+          if (label === '制作内容' && course && !project) {
+            course.folder = value;
+            continue;
+          }
+          if (project && MD_FIELDS[label]) project[MD_FIELDS[label]] = value;
+        }
+      }
+      return result;
     }
 
     function baseName(path) {
@@ -1867,40 +1923,93 @@ window.__ModuleLoader__.load({
       };
 
       /* One project is one row of path cells — there is no project page. */
-      /* 从记录文件新建学院：读一份 .md（或文件夹里的那份），把内容整份装进来。 */
+      /* 从记录文件新建学院：可以选文件夹（再点里面的 .md）、直接选 .md 文件、或粘贴路径。 */
       const renderImportCollegeDialog = () => {
         if (!importDlg) return null;
         const close = () => setImportDlg(null);
+        const join = (folder, name) =>
+          String(folder || '').replace(/[\\/]+$/, '') + '\\' + String(name || '');
         const setPath = (value) =>
           setImportDlg((prev) => ({ ...prev, path: value, info: null, error: '' }));
-        const browse = async () => {
+        const readPath = async (target) => {
+          const value = String(target || '').trim();
+          if (!value) return;
+          setImportDlg((prev) => ({ ...prev, path: value, busy: true, error: '' }));
           try {
-            const picked = await props.pickDirectory();
-            if (picked) setPath(picked);
-          } catch (_error) {
-            /* 选择器是可选的 */
-          }
-        };
-        const read = async () => {
-          const target = String(importDlg.path || '').trim();
-          if (!target) return;
-          setImportDlg((prev) => ({ ...prev, busy: true, error: '' }));
-          try {
-            const info = await adoptMark(target);
+            const info = await adoptMark(value);
             setImportDlg((prev) => ({ ...prev, busy: false, info }));
           } catch (error) {
             setImportDlg((prev) => ({
               ...prev,
               busy: false,
+              info: null,
               error: error && error.message ? error.message : String(error),
             }));
+          }
+        };
+        /** 弹原生「选 .md 文件」对话框；选完就用它所在文件夹当学院文件夹。 */
+        const pickMarkFile = async () => {
+          setImportDlg((prev) => ({ ...prev, busy: true, error: '' }));
+          try {
+            const response = await fetch(PICK_API, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ folder: importDlg.info && importDlg.info.folder }),
+            });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok || !body || body.ok !== true) {
+              throw new Error((body && body.error) || 'HTTP ' + response.status);
+            }
+            if (body.canceled || !body.path) {
+              setImportDlg((prev) => ({ ...prev, busy: false }));
+              return;
+            }
+            await readPath(body.path);
+          } catch (error) {
+            /* 原生对话框不可用时，退回浏览器文件选择（拿不到路径就只读内容）。 */
+            setImportDlg((prev) => ({ ...prev, busy: false }));
+            const el = document.getElementById('dsh-mooc-import-file');
+            if (el) el.click();
+            else setImportDlg((prev) => ({ ...prev, error: String((error && error.message) || error) }));
+          }
+        };
+        const onFileChosen = async (event) => {
+          const file = event.target.files && event.target.files[0];
+          event.target.value = '';
+          if (!file) return;
+          if (file.path) {
+            await readPath(file.path);
+            return;
+          }
+          try {
+            const text = await file.text();
+            const parsed = parseMarkText(text);
+            setImportDlg((prev) => ({
+              ...prev,
+              path: file.name,
+              busy: false,
+              info: {
+                path: file.name,
+                folder: '',
+                files: [file.name],
+                name: parsed.name,
+                courses: parsed.courses,
+                loose: true,
+              },
+              error: '',
+            }));
+          } catch (error) {
+            setImportDlg((prev) => ({ ...prev, error: String((error && error.message) || error) }));
           }
         };
         const create = () => {
           const info = importDlg.info;
           if (!info || !state) return;
           const next = clone(state);
-          const name = info.name || baseName(info.path).replace(/\.md$/i, '') || t('untitled');
+          const name =
+            (info.name || '').trim() ||
+            baseName(info.path).replace(/\.md$/i, '') ||
+            t('untitled');
           const college = {
             id: newId(),
             name,
@@ -1916,6 +2025,7 @@ window.__ModuleLoader__.load({
         const courses = (importDlg.info && importDlg.info.courses) || [];
         const projects = courses.reduce((sum, course) => sum + (course.projects || []).length, 0);
         const ready = Boolean(importDlg.info);
+        const candidates = (importDlg.info && importDlg.info.files) || [];
         return h(
           'div',
           { className: 'dsh-mooc-dialogLayer', onMouseDown: close },
@@ -1933,8 +2043,11 @@ window.__ModuleLoader__.load({
               { className: 'dsh-mooc-dialogHead' },
               h('span', { className: 'dsh-mooc-dialogTitle' }, t('importCollege')),
               importDlg.info && importDlg.info.path
-                ? h('span', { className: 'dsh-mooc-dialogSub', title: importDlg.info.path },
-                    baseName(importDlg.info.path))
+                ? h(
+                    'span',
+                    { className: 'dsh-mooc-dialogSub', title: importDlg.info.path },
+                    baseName(importDlg.info.path),
+                  )
                 : null,
             ),
             h(
@@ -1953,17 +2066,21 @@ window.__ModuleLoader__.load({
                   onKeyDown: (event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault();
-                      read();
+                      readPath(importDlg.path);
                     } else if (event.key === 'Escape') {
                       event.preventDefault();
                       close();
                     }
                   },
                 }),
+              ),
+              h(
+                'div',
+                { className: 'dsh-mooc-dialogLine' },
                 h(
                   'button',
-                  { type: 'button', className: 'dsh-mooc-btn', onClick: browse },
-                  t('browse'),
+                  { type: 'button', className: 'dsh-mooc-btn', onClick: pickMarkFile },
+                  t('browseFile'),
                 ),
                 h(
                   'button',
@@ -1971,22 +2088,55 @@ window.__ModuleLoader__.load({
                     type: 'button',
                     className: 'dsh-mooc-btn',
                     disabled: importDlg.busy || !String(importDlg.path || '').trim(),
-                    onClick: read,
+                    onClick: () => readPath(importDlg.path),
                   },
                   t('readFile'),
                 ),
+                h('input', {
+                  id: 'dsh-mooc-import-file',
+                  type: 'file',
+                  accept: '.md,text/markdown,text/plain',
+                  style: { display: 'none' },
+                  onChange: onFileChosen,
+                }),
               ),
               importDlg.error
                 ? h('p', { className: 'dsh-mooc-dialogHint' }, t('importFailed') + '：' + importDlg.error)
                 : ready
-                  ? h('p', { className: 'dsh-mooc-dialogMeta' },
+                  ? h(
+                      'p',
+                      { className: 'dsh-mooc-dialogMeta' },
                       t('importReadDone')
                         .replace('{courses}', String(courses.length))
-                        .replace('{projects}', String(projects)))
+                        .replace('{projects}', String(projects)),
+                    )
                   : h('p', { className: 'dsh-mooc-dialogHint' }, t('importCollegeHint')),
-              ready && importDlg.info && importDlg.info.files && importDlg.info.files.length > 1
-                ? h('p', { className: 'dsh-mooc-dialogMeta' },
-                    t('importOtherFiles') + '：' + importDlg.info.files.join('、'))
+              importDlg.info && importDlg.info.loose
+                ? h('p', { className: 'dsh-mooc-dialogHint' }, t('importLoose'))
+                : null,
+              candidates.length > 1
+                ? h(
+                    'div',
+                    { className: 'dsh-mooc-dialogField' },
+                    h('span', { className: 'dsh-mooc-dialogFieldLabel' }, t('importOtherFiles')),
+                    h(
+                      'div',
+                      { className: 'dsh-mooc-dialogLine' },
+                      candidates.map((name) =>
+                        h(
+                          'button',
+                          {
+                            key: name,
+                            type: 'button',
+                            className: 'dsh-mooc-btn',
+                            title: join(importDlg.info.folder, name),
+                            onClick: () => readPath(join(importDlg.info.folder, name)),
+                          },
+                          name,
+                        ),
+                      ),
+                    ),
+                  )
                 : null,
             ),
             h(
@@ -2967,3 +3117,4 @@ window.__ModuleLoader__.load({
     };
   },
 });
+
