@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-14-shared';
+const HOST_TAG = 'mooc-admin-15-localcfg';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -91,16 +91,6 @@ function dbConfigFile() {
   return join(dirname(stateFile()), 'db.json');
 }
 
-/**
- * 共享的连接配置：放在 NAS 上的这一份，任何一台机器都能读。
- *
- * 这样只用一台机器配一次，其余机器打开面板就直接连上，不用各自输密码。
- * 想换位置就设环境变量 MOOC_DB_CONFIG。
- */
-function sharedDbConfigFile() {
-  return process.env.MOOC_DB_CONFIG || '\\\\192.168.3.25\\sb_项目\\tools\\mooc-db.json';
-}
-
 /** 写库失败时留个标记：下次刷新别用库里的旧数据把这批改动盖掉。 */
 function dirtyFile() {
   return join(dirname(stateFile()), 'db-dirty.json');
@@ -140,28 +130,15 @@ async function readJsonConfig(file) {
   }
 }
 
-/**
- * 先看本机自己的 db.json；没有就读 NAS 上那份共享的。
- * 共享那份存在时，新机器开箱即连，不用输密码。
- */
+/** 只读本机这份：密码不外流到共享目录，每台机器各自配一次。 */
 async function readDbConfig() {
-  const local = await readJsonConfig(dbConfigFile());
-  if (local) return local;
-  return readJsonConfig(sharedDbConfigFile());
+  return readJsonConfig(dbConfigFile());
 }
 
 async function writeDbConfig(config) {
   const file = dbConfigFile();
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(config, null, 2), 'utf8');
-  /* 顺手把同一份写到共享位置：别的机器打开就直接连上，不用各自再配。 */
-  try {
-    const shared = sharedDbConfigFile();
-    await mkdir(dirname(shared), { recursive: true });
-    await writeFile(shared, JSON.stringify(config, null, 2), 'utf8');
-  } catch (_error) {
-    /* NAS 不可达/无权限：本机照样能用，不影响 */
-  }
   return file;
 }
 
@@ -832,12 +809,10 @@ async function handleDb(request, response) {
     if (request.method === 'POST') {
       const payload = JSON.parse((await readBody(request)) || '{}');
       if (payload && payload.clear === true) {
-        for (const file of [dbConfigFile(), sharedDbConfigFile()]) {
-          try {
-            await unlink(file);
-          } catch (error) {
-            if (!error || error.code !== 'ENOENT') throw error;
-          }
+        try {
+          await unlink(dbConfigFile());
+        } catch (error) {
+          if (!error || error.code !== 'ENOENT') throw error;
         }
         send(response, 200, { ok: true, configured: false });
         return;
