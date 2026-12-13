@@ -116,7 +116,41 @@ function columnOf(key) {
  * 这是高频多设备场景下的正确写法：谁改了哪个字段就只写哪个字段，
  * 别人的字段不会被自己的旧快照覆盖；同一字段后写者赢，全部记 ops。
  */
-export async function applyPatches(config, patches, machine = '') {
+/**
+ * 先把学院/课程这两层落到库里（幂等），再写项目。
+ *
+ * 导入 .md、新建课程/项目时会产生新的 UUID，如果只写 projects，
+ * course_id 在库里不存在 → 外键报错 23503。
+ */
+export async function upsertTree(config, state, machine = '') {
+  const db = await open(config, 10000);
+  try {
+    for (const college of state.colleges || []) {
+      await db.query(
+        `insert into colleges (id, name, folder, read_only, updated_by)
+         values (${literal(college.id)}, ${literal(college.name)}, ${literal(college.folder || '')},
+                 ${college.readOnly ? 'true' : 'false'}, ${literal(machine)})
+         on conflict (id) do update set name = excluded.name, folder = excluded.folder,
+           read_only = excluded.read_only, rev = colleges.rev + 1,
+           updated_by = excluded.updated_by, updated_at = now()`,
+      );
+      for (const course of college.courses || []) {
+        await db.query(
+          `insert into courses (id, college_id, name, folder, updated_by)
+           values (${literal(course.id)}, ${literal(college.id)}, ${literal(course.name)},
+                   ${literal(course.folder || '')}, ${literal(machine)})
+           on conflict (id) do update set name = excluded.name, folder = excluded.folder,
+             college_id = excluded.college_id, rev = courses.rev + 1,
+             updated_by = excluded.updated_by, updated_at = now()`,
+        );
+      }
+    }
+  } finally {
+    await db.close();
+  }
+}
+
+export async function applyPatches(config, patches, machine = '', state = null) {
   const db = await open(config, 10000);
   let written = 0;
   let inserted = 0;
@@ -165,6 +199,21 @@ export async function applyPatches(config, patches, machine = '') {
         `insert into ops (machine, entity, entity_id, field, old_value, new_value) values ${opsRows.join(', ')}`,
       );
       written += 1;
+    }
+    /* 页面里删掉的讲次：库里标成 deleted（软删，ops 里还查得到）。 */
+    if (state) {
+      for (const college of state.colleges || []) {
+        for (const course of college.courses || []) {
+          const keep = (course.projects || []).map((project) => project.id);
+          const list = keep.length
+            ? keep.map(literal).join(', ')
+            : "''";
+          await db.query(
+            `update projects set deleted = true, rev = rev + 1, updated_at = now()
+              where course_id = ${literal(course.id)} and deleted = false and id not in (${list})`,
+          );
+        }
+      }
     }
     return { written, inserted };
   } finally {

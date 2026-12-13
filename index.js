@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import { hostname } from 'node:os';
 import { readStateFromDb, writeStateToDb, testConnection, applyPatches } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-8-port';
+const HOST_TAG = 'mooc-admin-9-tree';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -81,6 +81,35 @@ function stateFile() {
 /** 数据库连接配置（每台机器一份，不进共享目录）。 */
 function dbConfigFile() {
   return join(dirname(stateFile()), 'db.json');
+}
+
+/** 写库失败时留个标记：下次刷新别用库里的旧数据把这批改动盖掉。 */
+function dirtyFile() {
+  return join(dirname(stateFile()), 'db-dirty.json');
+}
+
+async function markDirty(reason) {
+  try {
+    await writeFile(dirtyFile(), JSON.stringify({ at: Date.now(), reason: String(reason || '') }), 'utf8');
+  } catch (_error) {
+    /* 标记写不下也不影响主流程 */
+  }
+}
+
+async function clearDirty() {
+  try {
+    await unlink(dirtyFile());
+  } catch (error) {
+    if (!error || error.code !== 'ENOENT') throw error;
+  }
+}
+
+async function readDirty() {
+  try {
+    return JSON.parse(await readFile(dirtyFile(), 'utf8'));
+  } catch (_error) {
+    return null;
+  }
 }
 
 async function readDbConfig() {
@@ -887,12 +916,21 @@ async function handle(request, response) {
     if (request.method === 'GET' || request.method === 'HEAD') {
       if (dbConfig) {
         try {
+          /* 上次写库失败过：先把本地这批改动补推上去，再读库。 */
+          const dirty = await readDirty();
+          if (dirty) {
+            const local = await readDocument();
+            await upsertTree(dbConfig, local, hostname());
+            await writeStateToDb(dbConfig, local, hostname());
+            await clearDirty();
+          }
           const remote = await readStateFromDb(dbConfig);
           await writeDocument(remote);
           send(response, 200, {
             ok: true,
             host: HOST_TAG,
             dbMode: true,
+            dbSynced: Boolean(dirty),
             state: await withMarkPaths(remote),
           });
           return;
@@ -903,6 +941,7 @@ async function handle(request, response) {
             ok: true,
             host: HOST_TAG,
             dbMode: true,
+            dbPending: true,
             dbError: error && error.message ? error.message : String(error),
             state: await withMarkPaths(cached),
           });
@@ -924,10 +963,13 @@ async function handle(request, response) {
         try {
           /* 优先用「只提交改动字段」的 patch；没有 patch 的旧客户端才整份比对。 */
           const patches = Array.isArray(parsed && parsed.patches) ? parsed.patches : null;
+          /* 新建的学院/课程要先落库，否则项目的外键找不到 course_id。 */
+          await upsertTree(dbConfig, state, hostname());
           const result = patches
-            ? await applyPatches(dbConfig, patches, hostname())
+            ? await applyPatches(dbConfig, patches, hostname(), state)
             : await writeStateToDb(dbConfig, state, hostname());
           await writeDocument(state);
+          await clearDirty();
           /* 数据库模式也顺手把目录骨架补齐（通用/、六子目录）。 */
           const folders = await syncFolders(state);
           send(response, 200, {
@@ -943,10 +985,12 @@ async function handle(request, response) {
         } catch (error) {
           /* 写库失败：不要丢用户改动，落本地缓存并把错误报回去。 */
           await writeDocument(state);
+          await markDirty(error && error.message ? error.message : String(error));
           send(response, 200, {
             ok: true,
             host: HOST_TAG,
             dbMode: true,
+            dbPending: true,
             dbError: error && error.message ? error.message : String(error),
             state: await withMarkPaths(state),
           });
@@ -1303,6 +1347,4 @@ export function apply(ctx) {
     );
   });
 }
-
-
 
