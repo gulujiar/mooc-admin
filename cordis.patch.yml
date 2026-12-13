@@ -1,0 +1,3 @@
+- insert:
+    - id: mooc-admin
+      name: '@local/mooc-admin'

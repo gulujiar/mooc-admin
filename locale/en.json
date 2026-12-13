@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MOOC Management",
+    "description": "Adds a MOOC Management page to the sidebar: colleges hold courses, courses hold projects, and each project keeps its title, people, PPT, content, digital human and SRT."
+  }
+}
