@@ -1,4 +1,18 @@
-# 慕课管理（mooc-admin）
+# 慕课管理（mooc-admin）+ 慕课制作预设
+
+一个仓库两个组件，配套使用：
+
+| 目录 | 组件 | 装到哪 |
+|---|---|---|
+| 根目录 | 插件 `@local/mooc-admin` | `%USERPROFILE%\.dsh\profiles\desktop\node_modules\@local\mooc-admin` |
+| `preset/` | 预设 `@local/dsh-mooc-preset` | 同一 `@local` 目录下 `dsh-mooc-preset` |
+
+插件负责「记什么、在哪」（数据与文件），预设负责「怎么做」（同一套制作规矩）。
+详见 [preset/README.md](preset/README.md)。
+
+---
+
+## 慕课管理（插件，仓库根目录）
 
 DeepSeek Harness 插件：侧边栏里的「慕课管理」面板，按 **学院 → 课程 → 项目** 三级
 管理慕课制作，把每一讲的 12 个字段（教师名、人名条、文稿、PPT、采样声音、采样视频、
@@ -25,6 +39,7 @@ DeepSeek Harness 插件：侧边栏里的「慕课管理」面板，按 **学院
 set LOCAL=%USERPROFILE%\.dsh\profiles\desktop\node_modules\@local
 if not exist "%LOCAL%" mkdir "%LOCAL%"
 mklink /J "%LOCAL%\mooc-admin" E:\插件\mooc-admin
+mklink /J "%LOCAL%\dsh-mooc-preset" E:\插件\mooc-admin\preset
 ```
 
 3. **完全退出应用再启动**（宿主只在启动时加载 `index.js`；只刷新面板不算）。
@@ -76,5 +91,3 @@ node --check client.js
 ## 许可
 
 MIT
-
-
