@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-13-shared';
+const HOST_TAG = 'mooc-admin-14-shared';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -832,10 +832,12 @@ async function handleDb(request, response) {
     if (request.method === 'POST') {
       const payload = JSON.parse((await readBody(request)) || '{}');
       if (payload && payload.clear === true) {
-        try {
-          await unlink(dbConfigFile());
-        } catch (error) {
-          if (!error || error.code !== 'ENOENT') throw error;
+        for (const file of [dbConfigFile(), sharedDbConfigFile()]) {
+          try {
+            await unlink(file);
+          } catch (error) {
+            if (!error || error.code !== 'ENOENT') throw error;
+          }
         }
         send(response, 200, { ok: true, configured: false });
         return;
