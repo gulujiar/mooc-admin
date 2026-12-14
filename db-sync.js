@@ -13,6 +13,7 @@ const FIELD_MAP = [
   ['teacherBar', 'teacher_bar'],
   ['script', 'script'],
   ['ppt', 'ppt'],
+  ['pptPretty', 'ppt_pretty'],
   ['sampleAudio', 'sample_audio'],
   ['sampleVideo', 'sample_video'],
   ['voice', 'voice'],
@@ -88,12 +89,14 @@ export async function readStateFromDb(config) {
     }
     for (const row of projects.rows) {
       const course = byCourse.get(row[1]);
-      if (!course || row[15] === 't') continue;
+      /* 列序：id, course_id, title, <DB_COLUMNS…>, deleted, rev —— 按长度算，别写死下标。 */
+      const deletedIndex = 3 + DB_COLUMNS.length;
+      if (!course || row[deletedIndex] === 't') continue;
       const project = { id: row[0], title: row[2] };
       FIELD_MAP.forEach(([key], i) => {
         project[key] = row[3 + i] || '';
       });
-      project._rev = Number(row[16]);
+      project._rev = Number(row[deletedIndex + 1]);
       course.projects.push(project);
     }
     /* 编号排序交给这里做：数据库的 order by 是字符串序，10.1 会跑到 1.1 前面。 */
@@ -354,4 +357,3 @@ export async function writeStateToDb(config, state, machine = '') {
     await db.close();
   }
 }
-

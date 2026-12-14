@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-16-natsort';
+const HOST_TAG = 'mooc-admin-17-prettyppt';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -59,6 +59,7 @@ const PROJECT_FIELDS = [
   ['teacherBar', ['teacherBar']],
   ['script', ['script', 'content']],
   ['ppt', ['ppt']],
+  ['pptPretty', ['pptPretty']],
   ['srt', ['srt']],
   ['avatar', ['avatar']],
   ['sampleAudio', ['sampleAudio']],
@@ -71,6 +72,7 @@ const MARK_LABELS = [
   ['teacherBar', '人名条'],
   ['script', '文稿'],
   ['ppt', 'PPT'],
+  ['pptPretty', '美化PPT'],
   ['sampleAudio', '采样声音'],
   ['sampleVideo', '采样视频'],
   ['voice', '计算声音'],
@@ -566,6 +568,7 @@ const MARK_FIELDS = {
   人名条: 'teacherBar',
   文稿: 'script',
   PPT: 'ppt',
+  美化PPT: 'pptPretty',
   SRT: 'srt',
   数字人: 'avatar',
 };
@@ -1440,5 +1443,4 @@ export function apply(ctx) {
     );
   });
 }
-
 
