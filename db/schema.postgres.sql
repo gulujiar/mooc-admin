@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS projects (
   script       text        NOT NULL DEFAULT '',
   ppt          text        NOT NULL DEFAULT '',
   ppt_pretty   text        NOT NULL DEFAULT '',
+  background   text        NOT NULL DEFAULT '',
   sample_audio text        NOT NULL DEFAULT '',
   sample_video text        NOT NULL DEFAULT '',
   voice        text        NOT NULL DEFAULT '',

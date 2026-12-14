@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-17-prettyppt';
+const HOST_TAG = 'mooc-admin-18-bg';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -60,6 +60,7 @@ const PROJECT_FIELDS = [
   ['script', ['script', 'content']],
   ['ppt', ['ppt']],
   ['pptPretty', ['pptPretty']],
+  ['background', ['background']],
   ['srt', ['srt']],
   ['avatar', ['avatar']],
   ['sampleAudio', ['sampleAudio']],
@@ -73,6 +74,7 @@ const MARK_LABELS = [
   ['script', '文稿'],
   ['ppt', 'PPT'],
   ['pptPretty', '美化PPT'],
+  ['background', '机位底图'],
   ['sampleAudio', '采样声音'],
   ['sampleVideo', '采样视频'],
   ['voice', '计算声音'],
@@ -569,6 +571,7 @@ const MARK_FIELDS = {
   文稿: 'script',
   PPT: 'ppt',
   美化PPT: 'pptPretty',
+  机位底图: 'background',
   SRT: 'srt',
   数字人: 'avatar',
 };
