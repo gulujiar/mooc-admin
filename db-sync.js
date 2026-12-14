@@ -96,13 +96,45 @@ export async function readStateFromDb(config) {
       project._rev = Number(row[16]);
       course.projects.push(project);
     }
-    return { version: 1, colleges: [...byCollege.values()], _source: 'db' };
+    /* 编号排序交给这里做：数据库的 order by 是字符串序，10.1 会跑到 1.1 前面。 */
+    const sorted = [...byCollege.values()];
+    for (const college of sorted) {
+      college.courses.sort((left, right) => naturalCompare(left.name, right.name));
+      for (const course of college.courses) {
+        course.projects.sort((left, right) => naturalCompare(left.title, right.title));
+      }
+    }
+    return { version: 1, colleges: sorted, _source: 'db' };
   } finally {
     await db.close();
   }
 }
 
 const norm = (v) => (v === null || v === undefined ? '' : String(v));
+
+/** 编号按数字大小比较（10.1 排在 2.1 后面，不是前面）。 */
+function naturalCompare(a, b) {
+  const tokens = (value) => String(value === null || value === undefined ? '' : value).match(/\d+|\D+/g) || [];
+  const left = tokens(a);
+  const right = tokens(b);
+  const size = Math.max(left.length, right.length);
+  for (let i = 0; i < size; i += 1) {
+    const x = left[i];
+    const y = right[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    const nx = /^\d/.test(x);
+    const ny = /^\d/.test(y);
+    if (nx && ny) {
+      const diff = Number(x) - Number(y);
+      if (diff !== 0) return diff;
+    } else {
+      const diff = x.localeCompare(y, 'zh-Hans-CN');
+      if (diff !== 0) return diff;
+    }
+  }
+  return 0;
+}
 
 /** 字段名（camelCase）→ 列名；不认识的字段返回空字符串。 */
 function columnOf(key) {
@@ -322,3 +354,4 @@ export async function writeStateToDb(config, state, machine = '') {
     await db.close();
   }
 }
+

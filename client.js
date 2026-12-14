@@ -485,7 +485,39 @@ window.__ModuleLoader__.load({
       return 'project:' + target.projectId;
     }
 
-    function newId() {
+/**
+ * 「1.2」「10.1」「11.3.1」这种编号要按数字大小排，不能按字符串排
+ * （字符串里 '10.1' < '2.1'，因为先比第一个字符 '1' 和 '2'）。
+ */
+function naturalCompare(a, b) {
+  const tokens = (value) => String(value === null || value === undefined ? '' : value).match(/\d+|\D+/g) || [];
+  const left = tokens(a);
+  const right = tokens(b);
+  const size = Math.max(left.length, right.length);
+  for (let i = 0; i < size; i += 1) {
+    const x = left[i];
+    const y = right[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    const nx = /^\d/.test(x);
+    const ny = /^\d/.test(y);
+    if (nx && ny) {
+      const diff = Number(x) - Number(y);
+      if (diff !== 0) return diff;
+    } else {
+      const diff = x.localeCompare(y, 'zh-Hans-CN');
+      if (diff !== 0) return diff;
+    }
+  }
+  return 0;
+}
+
+/** 按编号自然排序，不改动原数组。 */
+function sortedByTitle(items) {
+  return [...(items || [])].sort((left, right) => naturalCompare(left && left.title, right && right.title));
+}
+
+function newId() {
       try {
         return globalThis.crypto.randomUUID();
       } catch (_error) {
@@ -1951,7 +1983,9 @@ window.__ModuleLoader__.load({
                 (!college.courses || college.courses.length === 0)
                   ? h('div', { className: 'dsh-mooc-emptyRow' }, t('emptyCourses'))
                   : null,
-                (college.courses || []).map((course) => renderCourse(college, course)),
+                [...(college.courses || [])]
+                  .sort((left, right) => naturalCompare(left && left.name, right && right.name))
+                  .map((course) => renderCourse(college, course)),
               )
             : null,
         );
@@ -2782,7 +2816,9 @@ window.__ModuleLoader__.load({
                 !drafting && (!college.courses || college.courses.length === 0)
                   ? h('p', { className: 'dsh-mooc-meta' }, t('emptyCourses'))
                   : null,
-                (college.courses || []).map((item) =>
+                [...(college.courses || [])]
+                  .sort((left, right) => naturalCompare(left && left.name, right && right.name))
+                  .map((item) =>
                   listRow(
                     item.id,
                     item.name || t('untitled'),
@@ -2907,7 +2943,7 @@ window.__ModuleLoader__.load({
                         h('span', null, t('fHeading')),
                         h('span', null, t('fEnding')),
                       ),
-                      (course.projects || []).map((item) => renderProjectRow(college, course, item)),
+                      sortedByTitle(course.projects).map((item) => renderProjectRow(college, course, item)),
                     )
                   : null,
               ),
