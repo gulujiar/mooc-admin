@@ -1,0 +1,4 @@
+interface:
+  display_name: "数字人文稿修改"
+  short_description: "清理标题和幻灯片标记，规范数字、公式和专业术语的读法，批量生成适合朗读的 Word 文稿"
+  default_prompt: "使用 $digital-human-tts-normalize 整理我提供的数字人讲稿，把数字、公式、缩写和专业编号改成适合 TTS 的朗读文字，并将 DOCX 保存到指定目录。"

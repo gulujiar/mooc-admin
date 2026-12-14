@@ -1,12 +1,29 @@
 # 技能（skills/）
 
-两个技能，按 DSH 的技能格式（`SKILL.md` + `agents/` + `references/` + `scripts/`）放在
+三个技能，按 DSH 的技能格式（`SKILL.md` + `agents/` + `references/` + `scripts/`）放在
 `%USERPROFILE%\.agents\skills\<技能名>\` 下即可被识别。
 
 ```cmd
 mklink /J "%USERPROFILE%\.agents\skills\srt-from-audio-script" <本目录>\srt-from-audio-script
 mklink /J "%USERPROFILE%\.agents\skills\mooc-video-production-studio" <本目录>\mooc-video-production-studio
+mklink /J "%USERPROFILE%\.agents\skills\digital-human-tts-normalize" <本目录>\digital-human-tts-normalize
 ```
+
+---
+
+## digital-human-tts-normalize —— 源文稿 → 数字人讲稿（TTS 特调稿）
+
+把中文源文稿改写成能直接送进 TTS 的口播稿：删标题/PPT 与屏显标记/页码页脚，
+数字、范围、公式、国标号、单位、缩写按语境改读法，破折号与叙述冒号改中文逗号、补句末句号。
+
+```
+python -X utf8 scripts/audit_docx.py "待检查的文件或目录"   # 扫残留阿拉伯数字/上下标/版面标记
+```
+
+领域细则在 `references/`：`statistics.md`（统计与试验设计）、`network.md`（协议端口地址）、
+`environmental.md`（单位、环保缩写、化学式）。产物命名：原名 + `_数字人.docx`。
+
+**只喂 TTS**：慕课管理的「文稿」字段仍填源文稿，SRT 文字也取自源文稿。
 
 ---
 
