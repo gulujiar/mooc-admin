@@ -217,7 +217,7 @@
                 **别踩的两个坑**
                 - 面板还开着旧数据时你去改文件，用户一保存就会把 `state.json` 整份覆盖回旧值 ——
                   批量改完先让用户刷新/重启，再动单条。
-                - 新增字段必须先改插件（`PROJECT_FIELDS` / `MARK_LABELS` + `MARK_FIELDS` / `client.js` 四处）
+                - 新增字段必须先改插件（`PROJECT_FIELDS` / `MARK_LABELS` + `MARK_FIELDS` / `client.js` 的列与 `DIFF_FIELDS` / `db-sync.js` 的 `FIELD_MAP` / `schema.postgres.sql`，且数据库要 ALTER 加列）—— `DIFF_FIELDS` 漏了字段，前台能改、patch 不带它，就表现为「改了不保存」
                   并重启宿主；否则旧宿主读不到新字段，用户一保存就把新字段整列抹掉。
 
                 ## 插件改动的生效方式（踩过坑）
@@ -419,5 +419,6 @@
               searchTimeoutMs: 60000
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+
 
 

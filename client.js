@@ -368,7 +368,7 @@ window.__ModuleLoader__.load({
 .dsh-mooc-treeBody{flex:1;min-height:0;overflow:auto;padding:6px}
 .dsh-mooc-row{display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 4px;border-radius:8px;cursor:pointer;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary)}
 .dsh-mooc-row:hover{background:var(--dsw-alias-bg-layer-2)}
-.dsh-mooc-row[data-on="true"]{background:var(--dsw-alias-bg-layer-2);font-weight:600}
+.dsh-mooc-row[data-on="true"]{background:rgba(47,111,237,.18);font-weight:700;box-shadow:inset 3px 0 0 #2f6fed}
 .dsh-mooc-caret{flex:none;width:16px;text-align:center;font-size:10px;line-height:16px;color:var(--dsw-alias-label-secondary);border-radius:4px}
 .dsh-mooc-caret:hover{background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary)}
 .dsh-mooc-rowName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -566,8 +566,10 @@ function newId() {
     }
 
     /** 只挑出「这次真正改过的字段」，写库时按 patch 提交（多设备高频也不互相覆盖）。 */
-    const DIFF_FIELDS = ['title', 'teacher', 'teacherBar', 'script', 'ppt', 'sampleAudio',
-      'sampleVideo', 'voice', 'avatar', 'srt', 'opening', 'heading', 'ending'];
+    /* 新增字段必须加进来，否则 patch 里不会带它 —— 前台看着改了、其实没保存。 */
+    const DIFF_FIELDS = ['title', 'teacher', 'teacherBar', 'script', 'ppt', 'ttsScript',
+      'pptPretty', 'background', 'sampleAudio', 'sampleVideo', 'voice', 'avatar', 'srt',
+      'opening', 'heading', 'ending', 'done'];
     function buildPatches(next, base) {
       const before = new Map();
       for (const college of (base && base.colleges) || []) {
@@ -3594,6 +3596,7 @@ function newId() {
     };
   },
 });
+
 
 
 

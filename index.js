@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-20-done';
+const HOST_TAG = 'mooc-admin-21-donefix';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -1452,5 +1452,6 @@ export function apply(ctx) {
     );
   });
 }
+
 
 
