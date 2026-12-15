@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-18-bg';
+const HOST_TAG = 'mooc-admin-19-tts';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -59,6 +59,7 @@ const PROJECT_FIELDS = [
   ['teacherBar', ['teacherBar']],
   ['script', ['script', 'content']],
   ['ppt', ['ppt']],
+  ['ttsScript', ['ttsScript']],
   ['pptPretty', ['pptPretty']],
   ['background', ['background']],
   ['srt', ['srt']],
@@ -73,6 +74,7 @@ const MARK_LABELS = [
   ['teacherBar', '人名条'],
   ['script', '文稿'],
   ['ppt', 'PPT'],
+  ['ttsScript', '数字人讲稿'],
   ['pptPretty', '美化PPT'],
   ['background', '机位底图'],
   ['sampleAudio', '采样声音'],
@@ -570,6 +572,7 @@ const MARK_FIELDS = {
   人名条: 'teacherBar',
   文稿: 'script',
   PPT: 'ppt',
+  数字人讲稿: 'ttsScript',
   美化PPT: 'pptPretty',
   机位底图: 'background',
   SRT: 'srt',

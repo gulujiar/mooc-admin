@@ -13,6 +13,7 @@ const FIELD_MAP = [
   ['teacherBar', 'teacher_bar'],
   ['script', 'script'],
   ['ppt', 'ppt'],
+  ['ttsScript', 'tts_script'],
   ['pptPretty', 'ppt_pretty'],
   ['background', 'background'],
   ['sampleAudio', 'sample_audio'],
@@ -358,4 +359,5 @@ export async function writeStateToDb(config, state, machine = '') {
     await db.close();
   }
 }
+
 

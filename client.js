@@ -63,6 +63,7 @@ window.__ModuleLoader__.load({
       fTeacherBar: '人名条',
       fScript: '文稿',
       fPpt: 'PPT',
+      fTtsScript: '数字人讲稿',
       fPptPretty: '美化PPT',
       fSrt: 'SRT',
       fAvatar: '数字人',
@@ -215,6 +216,7 @@ window.__ModuleLoader__.load({
       fTeacherBar: 'Name bar',
       fScript: 'Script',
       fPpt: 'PPT',
+      fTtsScript: 'TTS script',
       fPptPretty: 'Polished PPT',
       fSrt: 'SRT',
       fAvatar: 'Digital human',
@@ -424,8 +426,8 @@ window.__ModuleLoader__.load({
 .dsh-mooc-blankText{margin:0;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);max-width:32em}
 .dsh-mooc-meta{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
 .dsh-mooc-grid{display:flex;flex-direction:column;gap:6px}
-.dsh-mooc-gridRow{display:grid;grid-template-columns:minmax(104px,1.5fr) minmax(72px,.7fr) repeat(12,minmax(38px,.75fr));gap:6px;align-items:center}
-.dsh-mooc-gridHead{box-sizing:border-box;padding:6px 8px;border:1px solid transparent;border-radius:8px;font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.dsh-mooc-gridRow{display:grid;grid-template-columns:minmax(104px,1.5fr) minmax(72px,.7fr) repeat(13,minmax(38px,.75fr));gap:6px;align-items:center}
+.dsh-mooc-gridHead{box-sizing:border-box;padding:6px 8px;border:1px solid transparent;border-radius:8px;font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;position:sticky;top:0;z-index:3;background:var(--dsw-alias-bg-layer-1)}
 .dsh-mooc-gridRow:not(.dsh-mooc-gridHead){padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base)}
 .dsh-mooc-gridRow:not(.dsh-mooc-gridHead):hover{border-color:var(--dsw-alias-border-l2)}
 .dsh-mooc-gridTitle{display:flex;align-items:center;min-width:0;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary)}
@@ -2671,6 +2673,7 @@ function newId() {
           cell('script', t('fScript')),
           cell('ppt', t('fPpt')),
           cell('pptPretty', t('fPptPretty')),
+          cell('ttsScript', t('fTtsScript')),
           cell('sampleAudio', t('fSampleAudio')),
           cell('sampleVideo', t('fSampleVideo')),
           cell('voice', t('fVoice')),
@@ -2941,6 +2944,7 @@ function newId() {
                         h('span', null, t('fScript')),
                         h('span', null, t('fPpt')),
                         h('span', null, t('fPptPretty')),
+                        h('span', null, t('fTtsScript')),
                         h('span', null, t('fSampleAudio')),
                         h('span', null, t('fSampleVideo')),
                         h('span', null, t('fVoice')),

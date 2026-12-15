@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS projects (
   teacher_bar  text        NOT NULL DEFAULT '',
   script       text        NOT NULL DEFAULT '',
   ppt          text        NOT NULL DEFAULT '',
+  tts_script   text        NOT NULL DEFAULT '',
   ppt_pretty   text        NOT NULL DEFAULT '',
   background   text        NOT NULL DEFAULT '',
   sample_audio text        NOT NULL DEFAULT '',
