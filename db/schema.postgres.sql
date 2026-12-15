@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS projects (
   voice        text        NOT NULL DEFAULT '',
   avatar       text        NOT NULL DEFAULT '',
   srt          text        NOT NULL DEFAULT '',
+  done         text        NOT NULL DEFAULT '',
   opening      text        NOT NULL DEFAULT '',
   heading      text        NOT NULL DEFAULT '',
   ending       text        NOT NULL DEFAULT '',

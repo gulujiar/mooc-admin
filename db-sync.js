@@ -21,6 +21,7 @@ const FIELD_MAP = [
   ['voice', 'voice'],
   ['avatar', 'avatar'],
   ['srt', 'srt'],
+  ['done', 'done'],
   ['opening', 'opening'],
   ['heading', 'heading'],
   ['ending', 'ending'],
@@ -359,5 +360,6 @@ export async function writeStateToDb(config, state, machine = '') {
     await db.close();
   }
 }
+
 
 

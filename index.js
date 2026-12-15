@@ -30,7 +30,7 @@ import {
   deleteRows,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-19-tts';
+const HOST_TAG = 'mooc-admin-20-done';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -67,6 +67,7 @@ const PROJECT_FIELDS = [
   ['sampleAudio', ['sampleAudio']],
   ['sampleVideo', ['sampleVideo']],
   ['voice', ['voice']],
+  ['done', ['done']],
 ];
 
 const MARK_LABELS = [
@@ -85,6 +86,7 @@ const MARK_LABELS = [
   ['opening', '片头'],
   ['heading', '标题'],
   ['ending', '片尾'],
+  ['done', '完成'],
 ];
 
 function stateFile() {
@@ -577,6 +579,7 @@ const MARK_FIELDS = {
   机位底图: 'background',
   SRT: 'srt',
   数字人: 'avatar',
+  完成: 'done',
 };
 
 /**
@@ -1449,4 +1452,5 @@ export function apply(ctx) {
     );
   });
 }
+
 

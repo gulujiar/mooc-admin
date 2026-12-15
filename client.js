@@ -59,6 +59,9 @@ window.__ModuleLoader__.load({
       fHeading: '标题',
       fOpening: '片头',
       fEnding: '片尾',
+      fDone: '完成',
+      doneOn: '已完成（再点取消）',
+      doneOff: '标记为完成',
       fTeacher: '教师名',
       fTeacherBar: '人名条',
       fScript: '文稿',
@@ -212,6 +215,9 @@ window.__ModuleLoader__.load({
       fHeading: 'Title',
       fOpening: 'Opening',
       fEnding: 'Ending',
+      fDone: 'Done',
+      doneOn: 'Done (click to undo)',
+      doneOff: 'Mark as done',
       fTeacher: 'Teacher',
       fTeacherBar: 'Name bar',
       fScript: 'Script',
@@ -426,7 +432,7 @@ window.__ModuleLoader__.load({
 .dsh-mooc-blankText{margin:0;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);max-width:32em}
 .dsh-mooc-meta{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
 .dsh-mooc-grid{display:flex;flex-direction:column;gap:6px}
-.dsh-mooc-gridRow{display:grid;grid-template-columns:minmax(104px,1.5fr) minmax(72px,.7fr) repeat(13,minmax(38px,.75fr));gap:6px;align-items:center}
+.dsh-mooc-gridRow{display:grid;grid-template-columns:minmax(104px,1.5fr) minmax(72px,.7fr) repeat(14,minmax(38px,.75fr));gap:6px;align-items:center}
 .dsh-mooc-gridHead{box-sizing:border-box;padding:6px 8px;border:1px solid transparent;border-radius:8px;font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;position:sticky;top:0;z-index:3;background:var(--dsw-alias-bg-layer-1)}
 .dsh-mooc-gridRow:not(.dsh-mooc-gridHead){padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base)}
 .dsh-mooc-gridRow:not(.dsh-mooc-gridHead):hover{border-color:var(--dsw-alias-border-l2)}
@@ -434,6 +440,7 @@ window.__ModuleLoader__.load({
 .dsh-mooc-gridTitleText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-mooc-gridHead>*:first-child,.dsh-mooc-gridHead>*:nth-child(2){text-align:left}
 .dsh-mooc-cell{box-sizing:border-box;width:100%;height:28px;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:6px;border:1px solid transparent;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:text;outline:none;overflow:hidden}
+.dsh-mooc-doneCell{justify-content:center}.dsh-mooc-doneBox{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid rgba(128,128,128,.45);border-radius:4px;font-size:12px;line-height:1;color:transparent;background:transparent;box-sizing:border-box}.dsh-mooc-doneBoxOn{color:#fff;background:#2f6fed;border-color:transparent}
 .dsh-mooc-cellText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-mooc-cellDot{flex:none;width:5px;height:5px;margin-left:2px;border-radius:50%;background:var(--dsw-alias-brand-primary)}
 .dsh-mooc-cellDotFilled{width:8px;height:8px;margin:0 auto;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
@@ -2633,6 +2640,34 @@ function newId() {
           );
         };
 
+        /* 「完成」是个开关：点一下打勾（存 ✓），再点清除。 */
+        const doneCell = () => {
+          const on = Boolean(project.done);
+          return h(
+            'button',
+            {
+              type: 'button',
+              className: 'dsh-mooc-cell dsh-mooc-doneCell',
+              'data-empty': on ? 'false' : 'true',
+              'aria-pressed': on ? 'true' : 'false',
+              title: on ? t('doneOn') : t('doneOff'),
+              onClick: () => {
+                if (!state) return;
+                const next = clone(state);
+                const nextCollege = (next.colleges || []).find((item) => item.id === college.id);
+                const nextCourse =
+                  nextCollege && (nextCollege.courses || []).find((item) => item.id === course.id);
+                const nextProject =
+                  nextCourse && (nextCourse.projects || []).find((item) => item.id === project.id);
+                if (!nextProject) return;
+                nextProject.done = on ? '' : '✓';
+                commit(next);
+              },
+            },
+            h('span', { className: 'dsh-mooc-doneBox' + (on ? ' dsh-mooc-doneBoxOn' : '') }, on ? '✓' : ''),
+          );
+        };
+
         /* 教师名 is two values: the name as text, and the 人名条 as a path. */
         const teacherCell = h(
           'button',
@@ -2683,6 +2718,7 @@ function newId() {
           cell('opening', t('fOpening')),
           cell('heading', t('fHeading')),
           cell('ending', t('fEnding')),
+          doneCell(),
         );
       };
 
@@ -2954,6 +2990,7 @@ function newId() {
                         h('span', null, t('fOpening')),
                         h('span', null, t('fHeading')),
                         h('span', null, t('fEnding')),
+                        h('span', null, t('fDone')),
                       ),
                       sortedByTitle(course.projects).map((item) => renderProjectRow(college, course, item)),
                     )
@@ -3557,6 +3594,7 @@ function newId() {
     };
   },
 });
+
 
 
 
