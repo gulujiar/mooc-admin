@@ -28,9 +28,10 @@ import {
   applyPatches,
   upsertTree,
   deleteRows,
+  applyCourseNotes,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-21-donefix';
+const HOST_TAG = 'mooc-admin-22-foot';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -42,6 +43,7 @@ const ADOPT_ROUTE_PATH = '/mooc-admin/api/adopt';
 const PICK_ROUTE_PATH = '/mooc-admin/api/pick-md';
 const DB_ROUTE_PATH = '/mooc-admin/api/db';
 const EXPORT_ROUTE_PATH = '/mooc-admin/api/export-md';
+const DURATION_ROUTE_PATH = '/mooc-admin/api/durations';
 const BODY_LIMIT = 4 * 1024 * 1024;
 const TEXT_LIMIT = 2000;
 
@@ -181,6 +183,7 @@ function normalize(raw) {
         id: identifier(course && course.id),
         name: text(course && course.name, 200),
         folder: text(course && course.folder, 1000),
+        note: text(course && course.note, 1000),
         projects: (Array.isArray(course && course.projects) ? course.projects : [])
           .slice(0, 1000)
           .map((project) => {
@@ -729,6 +732,108 @@ async function handleOpen(request, response) {
 	}
 }
 
+/* --------------------------------------------------- 音频时长（底栏统计） */
+
+const durationCache = new Map();
+
+function wavDuration(buffer) {
+  if (buffer.length < 44) return null;
+  if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') return null;
+  let offset = 12;
+  let byteRate = 0;
+  let dataSize = 0;
+  while (offset + 8 <= buffer.length) {
+    const id = buffer.toString('ascii', offset, offset + 4);
+    const size = buffer.readUInt32LE(offset + 4);
+    if (id === 'fmt ' && offset + 20 <= buffer.length) byteRate = buffer.readUInt32LE(offset + 16);
+    if (id === 'data') {
+      dataSize = size;
+      break;
+    }
+    offset += 8 + size + (size % 2);
+  }
+  if (!byteRate || !dataSize) return null;
+  return dataSize / byteRate;
+}
+
+function ffprobeDuration(file) {
+  return new Promise((resolve) => {
+    const candidates = ['ffprobe', 'C:\\ffmpeg\\bin\\ffprobe.exe'];
+    const tryOne = (index) => {
+      if (index >= candidates.length) {
+        resolve(null);
+        return;
+      }
+      let settled = false;
+      let out = '';
+      let child;
+      try {
+        child = spawn(candidates[index], [
+          '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file,
+        ]);
+      } catch (_error) {
+        tryOne(index + 1);
+        return;
+      }
+      child.stdout.on('data', (chunk) => {
+        out += chunk;
+      });
+      child.on('error', () => {
+        if (!settled) {
+          settled = true;
+          tryOne(index + 1);
+        }
+      });
+      child.on('close', () => {
+        if (settled) return;
+        settled = true;
+        const value = Number(String(out).trim());
+        resolve(Number.isFinite(value) && value > 0 ? value : null);
+      });
+    };
+    tryOne(0);
+  });
+}
+
+async function audioDuration(file) {
+  if (typeof file !== 'string' || !file) return null;
+  const hit = durationCache.get(file);
+  if (hit !== undefined) return hit;
+  let seconds = null;
+  try {
+    if (/\.wav$/i.test(file)) {
+      const head = await readFile(file);
+      seconds = wavDuration(head);
+    }
+    if (seconds === null) seconds = await ffprobeDuration(file);
+  } catch (_error) {
+    seconds = null;
+  }
+  durationCache.set(file, seconds);
+  return seconds;
+}
+
+/** POST /mooc-admin/api/durations — { paths: [...] } → { durations: { 路径: 秒 } } */
+async function handleDurations(request, response) {
+  try {
+    if (request.method !== 'POST') {
+      response.writeHead(405, { allow: 'POST' });
+      response.end();
+      return;
+    }
+    const payload = JSON.parse((await readBody(request)) || '{}');
+    const paths = Array.isArray(payload && payload.paths) ? payload.paths : [];
+    const wanted = [...new Set(paths.filter((item) => typeof item === 'string' && item).slice(0, 300))];
+    const durations = {};
+    for (const file of wanted) {
+      durations[file] = await audioDuration(file);
+    }
+    send(response, 200, { ok: true, durations });
+  } catch (error) {
+    send(response, 500, { ok: false, error: error && error.message ? error.message : String(error) });
+  }
+}
+
 /**
  * POST /mooc-admin/api/export-md — 把当前数据写回各学院的记录 md。
  *
@@ -1055,6 +1160,9 @@ async function handle(request, response) {
           const result = patches
             ? await applyPatches(dbConfig, patches, hostname(), state)
             : await writeStateToDb(dbConfig, state, hostname());
+          /* 课程级备注（底栏输入框）：单独按 courses.note 写，不进项目 patch。 */
+          const courseNotes = Array.isArray(parsed && parsed.courseNotes) ? parsed.courseNotes : [];
+          if (courseNotes.length > 0) await applyCourseNotes(dbConfig, courseNotes, hostname());
           await writeDocument(state);
           await clearDirty();
           /* 数据库模式也顺手把目录骨架补齐（通用/、六子目录）。 */
@@ -1432,6 +1540,17 @@ export function apply(ctx) {
       () =>
         scoped.webServer.register({
           kind: 'exact',
+          path: DURATION_ROUTE_PATH,
+          handler: (request, response) => {
+            handleDurations(request, response);
+          },
+        }),
+      'mooc-admin: durations route',
+    );
+    scoped.effect(
+      () =>
+        scoped.webServer.register({
+          kind: 'exact',
           path: CHAT_ROUTE_PATH,
           handler: (request, response) => {
             handleChat(request, response);
@@ -1452,6 +1571,4 @@ export function apply(ctx) {
     );
   });
 }
-
-
 

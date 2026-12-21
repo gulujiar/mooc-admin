@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS courses (
   college_id  text        NOT NULL REFERENCES colleges(id) ON DELETE CASCADE,
   name        text        NOT NULL,
   folder      text        NOT NULL DEFAULT '',
+  note        text        NOT NULL DEFAULT '',
   rev         integer     NOT NULL DEFAULT 1,
   updated_by  text        NOT NULL DEFAULT '',
   updated_at  timestamptz NOT NULL DEFAULT now()
@@ -73,4 +74,6 @@ SELECT c.name AS college, k.name AS course, p.title, p.teacher,
   JOIN colleges c ON c.id = k.college_id
  WHERE p.deleted = false
  ORDER BY c.name, k.name, p.title;
+
+
 

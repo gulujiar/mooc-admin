@@ -66,7 +66,7 @@ export async function readStateFromDb(config) {
       "select id, name, folder, read_only from colleges order by name",
     );
     const courses = await db.query(
-      "select id, college_id, name, folder from courses order by name",
+      "select id, college_id, name, folder, note from courses order by name",
     );
     const projects = await db.query(
       `select id, course_id, title, ${DB_COLUMNS.join(', ')}, deleted, rev
@@ -86,7 +86,7 @@ export async function readStateFromDb(config) {
     for (const row of courses.rows) {
       const college = byCollege.get(row[1]);
       if (!college) continue;
-      const course = { id: row[0], name: row[2], folder: row[3], projects: [] };
+      const course = { id: row[0], name: row[2], folder: row[3], note: row[4] || '', projects: [] };
       college.courses.push(course);
       byCourse.set(row[0], course);
     }
@@ -155,6 +155,27 @@ function columnOf(key) {
  * 别人的字段不会被自己的旧快照覆盖；同一字段后写者赢，全部记 ops。
  */
 /** 明确点名要删的学院/课程/项目（外键 ON DELETE CASCADE 会带走下级）。 */
+/** 课程级备注（底栏输入框）：按课程 id 写 courses.note。 */
+export async function applyCourseNotes(config, notes, machine = '') {
+  const list = (notes || []).filter((item) => item && typeof item.id === 'string' && item.id);
+  if (list.length === 0) return { written: 0 };
+  const db = await open(config, 10000);
+  let written = 0;
+  try {
+    for (const item of list) {
+      const result = await db.query(
+        `update courses set note = ${literal(String(item.note === null || item.note === undefined ? '' : item.note))},
+            rev = rev + 1, updated_by = ${literal(machine)}, updated_at = now()
+          where id = ${literal(item.id)} returning id`,
+      );
+      if (result.rows.length > 0) written += 1;
+    }
+    return { written };
+  } finally {
+    await db.close();
+  }
+}
+
 export async function deleteRows(config, deletes) {
   const bag = deletes || {};
   const groups = [
@@ -360,6 +381,5 @@ export async function writeStateToDb(config, state, machine = '') {
     await db.close();
   }
 }
-
 
 

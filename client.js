@@ -1,4 +1,8 @@
 /**
+
+/**
+
+/**
  * Client half of the MOOC Management bundle.
  *
  * A row in the sidebar's global panel list ("慕课管理") and the `main` panel it
@@ -32,6 +36,7 @@ window.__ModuleLoader__.load({
     const PICK_API = '/mooc-admin/api/pick-md';
     const DB_API = '/mooc-admin/api/db';
     const EXPORT_API = '/mooc-admin/api/export-md';
+    const DURATION_API = '/mooc-admin/api/durations';
     /* 首次打开对话框时的默认值（本机固定环境；换机器改这里或直接在框里改）。 */
     const DB_DEFAULTS = { host: '192.168.3.10', port: '5433', database: 'mooc', user: 'mooc' };
     const LOCAL_KEY = 'mooc-admin:state:v1';
@@ -170,6 +175,12 @@ window.__ModuleLoader__.load({
       dbKeepMine: '保留我的（覆盖他的）',
       dbTookTheirs: '已改用数据库里的版本',
       hostTooOld: '宿主还是旧版本：完全退出应用再启动一次（新路由要重启才加载）',
+      sampleAudioTotal: '采样声音总时长',
+      minuteUnit: '分钟',
+      sampleAudioFootSub: '去重 {n} 个文件 {m} 分钟',
+      sampleAudioFootHint: '按讲次累加；同一老师的采样声音被多讲引用会重复计入',
+      courseNote: '备注',
+      courseNotePlaceholder: '给这门课写备注（自动保存）',
       refreshedFromDb: '已从数据库刷新（数据库模式不再比对 md 记录）',
       syncMd: '同步 md',
       syncMdHint: '把当前数据写回各学院的记录 md（数据库模式下的报表导出）',
@@ -326,6 +337,12 @@ window.__ModuleLoader__.load({
       dbKeepMine: 'Keep mine',
       dbTookTheirs: 'Switched to the database version',
       hostTooOld: 'The host is still an older build: quit the app completely and start it again',
+      sampleAudioTotal: 'Sample audio total',
+      minuteUnit: 'min',
+      sampleAudioFootSub: '{n} distinct file(s), {m} min',
+      sampleAudioFootHint: 'Summed over lectures; a teacher sampling repeated across lectures is counted each time',
+      courseNote: 'Note',
+      courseNotePlaceholder: 'Note for this course (auto-saved)',
       refreshedFromDb: 'Refreshed from the database (record .md is not compared in database mode)',
       syncMd: 'Sync .md',
       syncMdHint: 'Write the current data back to each college record .md (report export in database mode)',
@@ -440,6 +457,7 @@ window.__ModuleLoader__.load({
 .dsh-mooc-gridTitleText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-mooc-gridHead>*:first-child,.dsh-mooc-gridHead>*:nth-child(2){text-align:left}
 .dsh-mooc-cell{box-sizing:border-box;width:100%;height:28px;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:6px;border:1px solid transparent;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:text;outline:none;overflow:hidden}
+.dsh-mooc-foot{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 12px;margin-top:8px;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);z-index:2;border-radius:0 0 8px 8px}.dsh-mooc-footStat{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.dsh-mooc-footValue{font-size:13px;color:var(--dsw-alias-label-primary);margin:0 2px}.dsh-mooc-footSub{font-size:11px;color:var(--dsw-alias-label-secondary)}.dsh-mooc-footNote{display:flex;align-items:center;gap:6px;flex:1;min-width:220px;justify-content:flex-end}.dsh-mooc-footLabel{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.dsh-mooc-noteInput{flex:1;min-width:120px;max-width:520px;height:28px;box-sizing:border-box;padding:0 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;outline:none}.dsh-mooc-noteInput:focus{border-color:var(--dsw-alias-border-l2)}
 .dsh-mooc-doneCell{justify-content:center}.dsh-mooc-doneBox{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid rgba(128,128,128,.45);border-radius:4px;font-size:12px;line-height:1;color:transparent;background:transparent;box-sizing:border-box}.dsh-mooc-doneBoxOn{color:#fff;background:#2f6fed;border-color:transparent}
 .dsh-mooc-cellText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-mooc-cellDot{flex:none;width:5px;height:5px;margin-left:2px;border-radius:50%;background:var(--dsw-alias-brand-primary)}
@@ -546,7 +564,7 @@ function newId() {
       return body.state;
     }
 
-    async function saveRemote(state, resolved, patches, deletes) {
+    async function saveRemote(state, resolved, patches, deletes, courseNotes) {
       const payload = { state };
       if (resolved && resolved.length > 0) payload.resolved = resolved;
       if (Array.isArray(patches) && patches.length > 0) payload.patches = patches;
@@ -554,6 +572,7 @@ function newId() {
         const any = (deletes.colleges || []).length + (deletes.courses || []).length + (deletes.projects || []).length;
         if (any > 0) payload.deletes = deletes;
       }
+      if (Array.isArray(courseNotes) && courseNotes.length > 0) payload.courseNotes = courseNotes;
       const response = await fetch(API, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -860,6 +879,11 @@ function newId() {
       const [importDlg, setImportDlg] = React.useState(null);
       const [dbInfo, setDbInfo] = React.useState(null);
       const [dbDlg, setDbDlg] = React.useState(null);
+      const [durations, setDurations] = React.useState({});
+      const durationRef = React.useRef({});
+      const noteFocusRef = React.useRef(false);
+      const noteTimerRef = React.useRef(null);
+      const stateRef = React.useRef(null);
       /** 上一次与宿主对齐时的文档，用来算「这次改了哪些字段」。 */
       const baselineRef = React.useRef(null);
       /** 有弹窗/正在保存时不做后台刷新，免得把手上的编辑冲掉。 */
@@ -921,6 +945,36 @@ function newId() {
         }, 12000);
         return () => clearInterval(timer);
       }, [dbInfo]);
+
+      /* 底栏「采样声音总时长」：把当前课程用到的采样音频时长问一次宿主。 */
+      React.useEffect(() => {
+        if (!state || !selection || !selection.courseId) return undefined;
+        const college = (state.colleges || []).find((item) => item.id === selection.collegeId);
+        const course = college && (college.courses || []).find((item) => item.id === selection.courseId);
+        if (!course) return undefined;
+        const need = [...new Set((course.projects || []).map((project) => project.sampleAudio).filter(Boolean))]
+          .filter((item) => durationRef.current[item] === undefined);
+        if (need.length === 0) return undefined;
+        let cancelled = false;
+        (async () => {
+          try {
+            const response = await fetch(DURATION_API, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ paths: need }),
+            });
+            const body = await response.json();
+            if (cancelled || !body || body.ok !== true) return;
+            durationRef.current = { ...durationRef.current, ...(body.durations || {}) };
+            setDurations(durationRef.current);
+          } catch (_error) {
+            /* 取不到时长就不显示数字，不影响别的 */
+          }
+        })();
+        return () => {
+          cancelled = true;
+        };
+      }, [state, selection]);
 
       React.useEffect(() => {
         let cancelled = false;
@@ -2724,6 +2778,96 @@ function newId() {
         );
       };
 
+      /** 课程备注：改完 700ms 防抖或失焦时写库（courseNotes → courses.note）。 */
+      const setCourseNote = (collegeId, courseId, value) => {
+        setState((prev) => {
+          if (!prev) return prev;
+          const next = clone(prev);
+          const college = (next.colleges || []).find((item) => item.id === collegeId);
+          const course = college && (college.courses || []).find((item) => item.id === courseId);
+          if (!course) return prev;
+          course.note = value;
+          return next;
+        });
+        if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
+        noteTimerRef.current = setTimeout(() => {
+          const snapshot = stateRef.current;
+          if (!snapshot) return;
+          saveRemote(snapshot, null, [], null, [{ id: courseId, note: value }]).then(
+            (body) => {
+              if (body && body.state && Array.isArray(body.state.colleges)) baselineRef.current = body.state;
+            },
+            () => {},
+          );
+        }, 700);
+      };
+
+      /** 底栏：采样声音总时长 + 可编辑备注。 */
+      const courseFoot = (college, course) => {
+        const projects = course.projects || [];
+        let total = 0;
+        const seen = new Set();
+        let unique = 0;
+        for (const project of projects) {
+          const path = project.sampleAudio;
+          if (!path) continue;
+          const seconds = durations[path];
+          if (typeof seconds === 'number') total += seconds;
+          if (!seen.has(path)) {
+            seen.add(path);
+            if (typeof seconds === 'number') unique += seconds;
+          }
+        }
+        return h(
+          'div',
+          { className: 'dsh-mooc-foot' },
+          h(
+            'span',
+            { className: 'dsh-mooc-footStat', title: t('sampleAudioFootHint') },
+            t('sampleAudioTotal') + '：',
+            h('strong', { className: 'dsh-mooc-footValue' }, (total / 60).toFixed(1) + ' ' + t('minuteUnit')),
+            h(
+              'span',
+              { className: 'dsh-mooc-footSub' },
+              '（' + t('sampleAudioFootSub').replace('{n}', String(seen.size)).replace('{m}', (unique / 60).toFixed(1)) + '）',
+            ),
+          ),
+          h(
+            'label',
+            { className: 'dsh-mooc-footNote' },
+            h('span', { className: 'dsh-mooc-footLabel' }, t('courseNote')),
+            h('input', {
+              type: 'text',
+              className: 'dsh-mooc-noteInput',
+              value: course.note || '',
+              placeholder: t('courseNotePlaceholder'),
+              onChange: (event) => setCourseNote(college.id, course.id, event.target.value),
+              onFocus: () => {
+                noteFocusRef.current = true;
+              },
+              onBlur: () => {
+                noteFocusRef.current = false;
+                const snapshot = stateRef.current;
+                if (!snapshot) return;
+                const collegeNow = (snapshot.colleges || []).find((item) => item.id === college.id);
+                const courseNow = collegeNow && (collegeNow.courses || []).find((item) => item.id === course.id);
+                if (!courseNow) return;
+                if (noteTimerRef.current) {
+                  clearTimeout(noteTimerRef.current);
+                  noteTimerRef.current = null;
+                }
+                saveRemote(snapshot, null, [], null, [{ id: course.id, note: courseNow.note || '' }]).then(
+                  (body) => {
+                    if (body && body.state && Array.isArray(body.state.colleges)) baselineRef.current = body.state;
+                  },
+                  () => {},
+                );
+              },
+            }),
+          ),
+        );
+      };
+
       const renderDetail = () => {
         if (!state) {
           return h(
@@ -2999,6 +3143,7 @@ function newId() {
                   : null,
               ),
             ),
+            courseFoot(college, course),
           );
         }
       };
@@ -3083,8 +3228,10 @@ function newId() {
         saveState === 'saving' ? t('saving') : saveState === 'saved' ? t('saved') : '';
 
       /* 有人正在编辑 / 有弹窗 / 正在保存时，后台刷新让路。 */
+      stateRef.current = state;
       busyRef.current =
         saveState === 'saving' ||
+        noteFocusRef.current ||
         Boolean(editingCell || draft || renaming || dbDlg || importDlg || pendingApply || pendingDelete);
 
       return h(
@@ -3596,9 +3743,4 @@ function newId() {
     };
   },
 });
-
-
-
-
-
 
