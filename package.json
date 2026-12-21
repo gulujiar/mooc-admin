@@ -1,6 +1,6 @@
 {
   "name": "@local/mooc-admin",
-  "version": "2.13.18",
+  "version": "2.13.19",
   "private": true,
   "type": "module",
   "description": "Adds a MOOC Management page to the Harness sidebar: colleges, courses and projects.",

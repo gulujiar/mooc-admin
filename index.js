@@ -14,7 +14,7 @@
  * holds a `.md` — one written by another machine or another college — that
  * file is adopted instead of creating a second one.
  */
-import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open as openFile, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -31,7 +31,7 @@ import {
   applyCourseNotes,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-22-foot';
+const HOST_TAG = 'mooc-admin-23-voicefoot';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -736,21 +736,28 @@ async function handleOpen(request, response) {
 
 const durationCache = new Map();
 
-function wavDuration(buffer) {
+function wavDuration(buffer, fileSize) {
   if (buffer.length < 44) return null;
   if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') return null;
   let offset = 12;
   let byteRate = 0;
   let dataSize = 0;
+  let dataOffset = 0;
   while (offset + 8 <= buffer.length) {
     const id = buffer.toString('ascii', offset, offset + 4);
     const size = buffer.readUInt32LE(offset + 4);
     if (id === 'fmt ' && offset + 20 <= buffer.length) byteRate = buffer.readUInt32LE(offset + 16);
     if (id === 'data') {
       dataSize = size;
+      dataOffset = offset + 8;
       break;
     }
     offset += 8 + size + (size % 2);
+  }
+  /* 流式写出的 wav 里 data 大小可能写 0 或 0xFFFFFFFF：按文件剩余长度算。 */
+  if (dataOffset && Number.isFinite(fileSize)) {
+    const remaining = fileSize - dataOffset;
+    if (remaining > 0 && (dataSize === 0 || dataSize >= 0xffffffff || dataSize > remaining)) dataSize = remaining;
   }
   if (!byteRate || !dataSize) return null;
   return dataSize / byteRate;
@@ -795,6 +802,20 @@ function ffprobeDuration(file) {
   });
 }
 
+async function wavFileDuration(file) {
+  /* 只读文件头 64 KB：计算声音一讲 200–300 MB，整份 readFile 会吃爆内存。 */
+  const info = await stat(file);
+  const handle = await openFile(file, 'r');
+  try {
+    const length = Math.min(65536, info.size);
+    const buffer = Buffer.alloc(length);
+    await handle.read(buffer, 0, length, 0);
+    return wavDuration(buffer, info.size);
+  } finally {
+    await handle.close();
+  }
+}
+
 async function audioDuration(file) {
   if (typeof file !== 'string' || !file) return null;
   const hit = durationCache.get(file);
@@ -802,8 +823,7 @@ async function audioDuration(file) {
   let seconds = null;
   try {
     if (/\.wav$/i.test(file)) {
-      const head = await readFile(file);
-      seconds = wavDuration(head);
+      seconds = await wavFileDuration(file);
     }
     if (seconds === null) seconds = await ffprobeDuration(file);
   } catch (_error) {

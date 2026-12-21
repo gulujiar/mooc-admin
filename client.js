@@ -175,10 +175,10 @@ window.__ModuleLoader__.load({
       dbKeepMine: '保留我的（覆盖他的）',
       dbTookTheirs: '已改用数据库里的版本',
       hostTooOld: '宿主还是旧版本：完全退出应用再启动一次（新路由要重启才加载）',
-      sampleAudioTotal: '采样声音总时长',
+      sampleAudioTotal: '计算声音总时长',
       minuteUnit: '分钟',
       sampleAudioFootSub: '去重 {n} 个文件 {m} 分钟',
-      sampleAudioFootHint: '按讲次累加；同一老师的采样声音被多讲引用会重复计入',
+      sampleAudioFootHint: '按讲次累加该课程每讲「计算声音」的时长；缺文件/无时长的讲次不计',
       courseNote: '备注',
       courseNotePlaceholder: '给这门课写备注（自动保存）',
       refreshedFromDb: '已从数据库刷新（数据库模式不再比对 md 记录）',
@@ -337,10 +337,10 @@ window.__ModuleLoader__.load({
       dbKeepMine: 'Keep mine',
       dbTookTheirs: 'Switched to the database version',
       hostTooOld: 'The host is still an older build: quit the app completely and start it again',
-      sampleAudioTotal: 'Sample audio total',
+      sampleAudioTotal: 'Computed voice total',
       minuteUnit: 'min',
       sampleAudioFootSub: '{n} distinct file(s), {m} min',
-      sampleAudioFootHint: 'Summed over lectures; a teacher sampling repeated across lectures is counted each time',
+      sampleAudioFootHint: 'Summed over lectures of this course from the \'Computed voice\' field; missing durations are skipped',
       courseNote: 'Note',
       courseNotePlaceholder: 'Note for this course (auto-saved)',
       refreshedFromDb: 'Refreshed from the database (record .md is not compared in database mode)',
@@ -952,7 +952,7 @@ function newId() {
         const college = (state.colleges || []).find((item) => item.id === selection.collegeId);
         const course = college && (college.courses || []).find((item) => item.id === selection.courseId);
         if (!course) return undefined;
-        const need = [...new Set((course.projects || []).map((project) => project.sampleAudio).filter(Boolean))]
+        const need = [...new Set((course.projects || []).map((project) => project.voice).filter(Boolean))]
           .filter((item) => durationRef.current[item] === undefined);
         if (need.length === 0) return undefined;
         let cancelled = false;
@@ -2809,7 +2809,7 @@ function newId() {
         const seen = new Set();
         let unique = 0;
         for (const project of projects) {
-          const path = project.sampleAudio;
+          const path = project.voice;
           if (!path) continue;
           const seconds = durations[path];
           if (typeof seconds === 'number') total += seconds;
