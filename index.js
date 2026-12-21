@@ -31,7 +31,7 @@ import {
   applyCourseNotes,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-23-voicefoot';
+const HOST_TAG = 'mooc-admin-24-folderstop';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -524,6 +524,9 @@ function safeSegment(name, fallback) {
 }
 
 async function syncFolders(state) {
+  /* 测试/脚本用：设 MOOC_SKIP_FOLDERS=1 就不在磁盘上建任何目录，
+     免得测试库里的旧课程路径又把 Z: 下的空壳目录造出来。 */
+  if (process.env.MOOC_SKIP_FOLDERS === '1') return [];
   const results = [];
   for (const college of state.colleges || []) {
     for (const course of college.courses || []) {
