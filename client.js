@@ -180,7 +180,7 @@ window.__ModuleLoader__.load({
       sampleAudioFootSub: '去重 {n} 个文件 {m} 分钟',
       sampleAudioFootHint: '按讲次累加该课程每讲「计算声音」的时长；缺文件/无时长的讲次不计',
       courseNote: '备注',
-      courseNotePlaceholder: '给这门课写备注（自动保存）',
+      courseNotePlaceholder: '给这门课写备注（可回车换行，悬停展开，自动保存）',
       refreshedFromDb: '已从数据库刷新（数据库模式不再比对 md 记录）',
       syncMd: '同步 md',
       syncMdHint: '把当前数据写回各学院的记录 md（数据库模式下的报表导出）',
@@ -342,7 +342,7 @@ window.__ModuleLoader__.load({
       sampleAudioFootSub: '{n} distinct file(s), {m} min',
       sampleAudioFootHint: 'Summed over lectures of this course from the \'Computed voice\' field; missing durations are skipped',
       courseNote: 'Note',
-      courseNotePlaceholder: 'Note for this course (auto-saved)',
+      courseNotePlaceholder: 'Note for this course (Enter for new line, hover to expand, auto-saved)',
       refreshedFromDb: 'Refreshed from the database (record .md is not compared in database mode)',
       syncMd: 'Sync .md',
       syncMdHint: 'Write the current data back to each college record .md (report export in database mode)',
@@ -457,7 +457,7 @@ window.__ModuleLoader__.load({
 .dsh-mooc-gridTitleText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-mooc-gridHead>*:first-child,.dsh-mooc-gridHead>*:nth-child(2){text-align:left}
 .dsh-mooc-cell{box-sizing:border-box;width:100%;height:28px;display:flex;align-items:center;gap:4px;padding:0 5px;border-radius:6px;border:1px solid transparent;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:text;outline:none;overflow:hidden}
-.dsh-mooc-foot{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 12px;margin-top:8px;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);z-index:2;border-radius:0 0 8px 8px}.dsh-mooc-footStat{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.dsh-mooc-footValue{font-size:13px;color:var(--dsw-alias-label-primary);margin:0 2px}.dsh-mooc-footSub{font-size:11px;color:var(--dsw-alias-label-secondary)}.dsh-mooc-footNote{display:flex;align-items:center;gap:6px;flex:1;min-width:220px;justify-content:flex-end}.dsh-mooc-footLabel{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.dsh-mooc-noteInput{flex:1;min-width:120px;max-width:520px;height:28px;box-sizing:border-box;padding:0 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;outline:none}.dsh-mooc-noteInput:focus{border-color:var(--dsw-alias-border-l2)}
+.dsh-mooc-foot{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 12px;margin-top:8px;border-top:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);z-index:2;border-radius:0 0 8px 8px}.dsh-mooc-footStat{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.dsh-mooc-footValue{font-size:13px;color:var(--dsw-alias-label-primary);margin:0 2px}.dsh-mooc-footSub{font-size:11px;color:var(--dsw-alias-label-secondary)}.dsh-mooc-footNote{display:flex;align-items:center;gap:6px;flex:1;min-width:220px;justify-content:flex-end}.dsh-mooc-footLabel{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap}.dsh-mooc-noteInput{flex:1;min-width:120px;max-width:520px;height:28px;min-height:28px;box-sizing:border-box;display:block;padding:4px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;outline:none}.dsh-mooc-noteInput:focus{border-color:var(--dsw-alias-border-l2)}
 .dsh-mooc-doneCell{justify-content:center}.dsh-mooc-doneBox{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid rgba(128,128,128,.45);border-radius:4px;font-size:12px;line-height:1;color:transparent;background:transparent;box-sizing:border-box}.dsh-mooc-doneBoxOn{color:#fff;background:#2f6fed;border-color:transparent}
 .dsh-mooc-cellText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-mooc-cellDot{flex:none;width:5px;height:5px;margin-left:2px;border-radius:50%;background:var(--dsw-alias-brand-primary)}
@@ -862,6 +862,50 @@ function newId() {
         h('path', { d: 'M6.6 11.6v4.2c0 1.3 2.4 2.4 5.4 2.4s5.4-1.1 5.4-2.4v-4.2' }),
         h('path', { d: 'M20.6 9.8v4.6' }),
       );
+    }
+
+    /**
+     * 课程备注输入框：默认 28px 单行；鼠标悬停时按内容（回车换行 + 自动折行）展开，
+     * 鼠标移开立即缩回 28px。Enter 直接换行，不拦截键盘事件。
+     */
+    function NoteField(props) {
+      const value = props.value || '';
+      const inputRef = React.useRef(null);
+      const [hover, setHover] = React.useState(false);
+      const fit = () => {
+        const el = inputRef.current;
+        if (!el) return;
+        if (!hover) {
+          el.style.height = '';
+          return;
+        }
+        /* 先回到收起高度再量，内容变少时也能量到真实的 scrollHeight。 */
+        el.style.height = '28px';
+        const lineCount = value.replace(/\r\n?/g, '\n').split('\n').length;
+        const explicitHeight = lineCount * 18 + 10; /* 行高 18 + 上下 padding 8 + 边框 2 */
+        const needed = Math.max(28, explicitHeight, el.scrollHeight + 2);
+        el.style.height = needed + 'px';
+      };
+      React.useLayoutEffect(fit, [hover, value]);
+      React.useEffect(() => {
+        if (!hover) return undefined;
+        const onResize = () => fit();
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+      }, [hover, value]);
+      return h('textarea', {
+        ref: inputRef,
+        rows: 1,
+        className: 'dsh-mooc-noteInput',
+        value,
+        placeholder: props.placeholder,
+        onChange: props.onChange,
+        onFocus: props.onFocus,
+        onBlur: props.onBlur,
+        onMouseEnter: () => setHover(true),
+        onMouseLeave: () => setHover(false),
+        spellCheck: false,
+      });
     }
 
     function Manager(props) {
@@ -2836,9 +2880,8 @@ function newId() {
             'label',
             { className: 'dsh-mooc-footNote' },
             h('span', { className: 'dsh-mooc-footLabel' }, t('courseNote')),
-            h('input', {
-              type: 'text',
-              className: 'dsh-mooc-noteInput',
+            h(NoteField, {
+              key: course.id,
               value: course.note || '',
               placeholder: t('courseNotePlaceholder'),
               onChange: (event) => setCourseNote(college.id, course.id, event.target.value),
@@ -3743,4 +3786,3 @@ function newId() {
     };
   },
 });
-

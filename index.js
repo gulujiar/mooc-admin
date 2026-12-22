@@ -31,7 +31,7 @@ import {
   applyCourseNotes,
 } from './db-sync.js';
 
-const HOST_TAG = 'mooc-admin-24-folderstop';
+const HOST_TAG = 'mooc-admin-25-noteexpand';
 
 const ROUTE_PATH = '/mooc-admin/api/state';
 const MARK_ROUTE_PATH = '/mooc-admin/api/mark';
@@ -1594,4 +1594,3 @@ export function apply(ctx) {
     );
   });
 }
-
